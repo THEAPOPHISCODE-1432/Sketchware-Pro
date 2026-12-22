@@ -145,10 +145,10 @@ public final class ImportFixPlanner {
         List<ProjectSymbolInfo> symbols = scanner.extractSymbols(workspace, null);
         for (ProjectSymbolInfo sym : symbols) {
             String rel = sym.getRelativePath();
-            if (!rel.endsWith(".java") || sym.getPackageOrRoot().isEmpty()) continue;
-            for (String cls : sym.getClasses()) {
+            if (!rel.endsWith(".java") || sym.getPackageOrRootTag().isEmpty()) continue;
+            for (String cls : sym.getClassNames()) {
                 index.computeIfAbsent(cls, k -> new LinkedHashSet<>())
-                        .add(sym.getPackageOrRoot() + "." + cls);
+                        .add(sym.getPackageOrRootTag() + "." + cls);
             }
         }
         return index;
