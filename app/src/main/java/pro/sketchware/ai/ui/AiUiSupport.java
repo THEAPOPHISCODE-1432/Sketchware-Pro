@@ -103,7 +103,11 @@ public final class AiUiSupport {
                 new MaterialAlertDialogBuilder(context)
                         .setTitle(R.string.ai_editor_pick_project_title)
                         .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                            listener.onProjectPicked(ids[which]);
+                            String picked = ids[which];
+                            if (fragment.getActivity() instanceof AiStudioActivity studio) {
+                                studio.setActiveProjectId(picked);
+                            }
+                            listener.onProjectPicked(picked);
                             dialog.dismiss();
                         })
                         .setNegativeButton(R.string.ai_chat_cancel, null)

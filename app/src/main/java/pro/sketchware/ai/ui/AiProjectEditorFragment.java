@@ -292,6 +292,9 @@ public class AiProjectEditorFragment extends Fragment {
     private void loadProjectWorkspace(@NonNull String scId, @Nullable String preferredFilePath) {
         activeProjectId = scId;
         activeWorkspace = ProjectWorkspace.forSketchwareProject(scId);
+        if (getActivity() instanceof AiStudioActivity studio) {
+            studio.setActiveProjectId(scId);
+        }
         renderProjectPresenceState();
 
         backgroundExecutor.execute(() -> {

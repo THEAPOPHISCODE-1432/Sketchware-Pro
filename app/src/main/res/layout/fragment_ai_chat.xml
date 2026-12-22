@@ -21,9 +21,17 @@
             android:orientation="horizontal">
 
             <com.google.android.material.chip.Chip
+                android:id="@+id/chip_chat_project"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_editor_select_project"
+                app:chipIcon="@drawable/ic_mtrl_folder_code" />
+
+            <com.google.android.material.chip.Chip
                 android:id="@+id/chip_provider"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:text="@string/ai_chat_provider_select"
                 app:chipIcon="@drawable/ic_mtrl_key" />
 
@@ -40,6 +48,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 app:chipIcon="@drawable/ic_mtrl_tune" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_tools"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:chipIcon="@drawable/ic_mtrl_code" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip_history"

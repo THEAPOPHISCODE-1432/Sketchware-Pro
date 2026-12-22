@@ -26,13 +26,7 @@
     <string name="ai_studio_nav_settings">Settings</string>
     <string name="ai_studio_nav_settings_desc">Customize system prompt, instructions, defaults and safety guardrails.</string>
 
-    <!-- Phase pending status -->
-    <string name="ai_studio_phase_badge">Scheduled for Phase %1$d</string>
-    <string name="ai_studio_phase_pending_note">This module is not implemented yet. Placeholder controls are intentionally omitted until its real backend implementation lands.</string>
-    <string name="ai_studio_active_provider_status">Active AI provider: %1$s (%2$s)</string>
-    <string name="ai_studio_no_provider_status">No AI provider configured yet. Add an OpenAI-compatible or Custom URL provider first.</string>
-    <string name="ai_studio_open_providers">Configure AI Providers</string>
-    <string name="ai_studio_open_settings">Open Studio Settings</string>
+    <!-- Code Assistant Modes -->
 
     <!-- Providers UI -->
     <string name="ai_providers_security_title">Android Keystore Protected</string>
@@ -322,4 +316,12 @@
     <string name="ai_debug_verify_static">Static Check</string>
     <string name="ai_debug_verify_rebuild">Rebuild APK &amp; Verify</string>
     <string name="ai_debug_no_log_or_errors">No compile log saved yet and no static project errors detected.</string>
+
+    <!-- AI Chat Tool Execution & Integration (Phase 9) -->
+    <string name="ai_chat_tools_ready">Tools: %1$s</string>
+    <string name="ai_chat_tools_off">Tools: Off</string>
+    <string name="ai_chat_tools_running">Running %1$d tool(s)...</string>
+    <string name="ai_chat_mcp_approval_title">Approve Remote MCP Tool Call?</string>
+    <string name="ai_chat_mcp_approve">Approve &amp; Run</string>
+    <string name="ai_chat_mcp_decline">Decline</string>
 </resources>

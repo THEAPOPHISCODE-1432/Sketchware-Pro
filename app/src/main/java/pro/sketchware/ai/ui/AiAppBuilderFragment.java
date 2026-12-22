@@ -497,6 +497,9 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
     public void onReviewPlanApplied(@NonNull ChangePlanEngine.ApplyResult result,
                                     @NonNull ProjectWorkspace workspace) {
         lastAppliedProjectId = workspace.getProjectId();
+        if (getActivity() instanceof AiStudioActivity studio) {
+            studio.setActiveProjectId(lastAppliedProjectId);
+        }
         if (binding == null || !isAdded()) return;
         binding.builderResultCard.setVisibility(View.VISIBLE);
         binding.builderResultTitle.setText(getString(

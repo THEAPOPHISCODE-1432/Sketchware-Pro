@@ -24,6 +24,8 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -34,19 +36,25 @@ import io.noties.markwon.Markwon;
 import pro.sketchware.R;
 import pro.sketchware.ai.chat.ChatHistoryRepository;
 import pro.sketchware.ai.context.ProjectMemoryStore;
+import pro.sketchware.ai.mcp.McpConnectionManager;
 import pro.sketchware.ai.model.AiGenerationMode;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSection;
 import pro.sketchware.ai.model.AiStudioSettings;
+import pro.sketchware.ai.model.AiToolDefinition;
 import pro.sketchware.ai.model.ChatConversation;
 import pro.sketchware.ai.model.ChatMessage;
+import pro.sketchware.ai.model.ToolCallRequest;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
 import pro.sketchware.ai.network.AiChatRequest;
 import pro.sketchware.ai.network.OpenAiChatClient;
+import pro.sketchware.ai.project.ProjectContextScanner;
+import pro.sketchware.ai.project.ProjectWorkspace;
 import pro.sketchware.ai.prompt.ProjectSummaryReader;
 import pro.sketchware.ai.prompt.PromptComposer;
 import pro.sketchware.ai.providers.AiProviderRepository;
+import pro.sketchware.ai.tools.AgentToolLoopCoordinator;
 import pro.sketchware.databinding.FragmentAiChatBinding;
 import pro.sketchware.databinding.ItemChatMessageBinding;
 import pro.sketchware.utility.SketchwareUtil;
@@ -59,8 +67,10 @@ import pro.sketchware.utility.ThemeUtils;
 public class AiChatFragment extends Fragment {
 
     private static final String ARG_PROJECT_ID = "project_id";
+    private static final String STATE_PROJECT_ID = "state_project_id";
     private static final String STATE_CONVERSATION_ID = "state_conversation_id";
     private static final String STATE_MODEL_OVERRIDE = "state_model_override";
+    private static final String STATE_TOOLS_ENABLED = "state_tools_enabled";
     private static final long STREAM_UI_THROTTLE_MS = 75L;
     private static final Object PAYLOAD_STREAM_UPDATE = new Object();
 
@@ -69,10 +79,13 @@ public class AiChatFragment extends Fragment {
     private String projectId;
     @Nullable
     private String modelOverride;
+    private boolean toolsEnabled = true;
 
     private AiProviderRepository providerRepository;
     private ChatHistoryRepository historyRepository;
     private final OpenAiChatClient chatClient = new OpenAiChatClient();
+    private final AgentToolLoopCoordinator toolCoordinator = new AgentToolLoopCoordinator();
+    private final McpConnectionManager mcpManager = McpConnectionManager.getInstance();
     private final ProjectSummaryReader.SummarySource summarySource =
             new ProjectSummaryReader.SketchwareSummarySource();
     private PromptComposer promptComposer;
@@ -134,6 +147,10 @@ public class AiChatFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         Bundle args = getArguments();
         projectId = args != null ? args.getString(ARG_PROJECT_ID) : null;
+        if (savedInstanceState != null) {
+            projectId = savedInstanceState.getString(STATE_PROJECT_ID, projectId);
+            toolsEnabled = savedInstanceState.getBoolean(STATE_TOOLS_ENABLED, true);
+        }
 
         Context appContext = requireContext().getApplicationContext();
         providerRepository = new AiProviderRepository(appContext);
@@ -161,12 +178,16 @@ public class AiChatFragment extends Fragment {
     @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
+        if (projectId != null) {
+            outState.putString(STATE_PROJECT_ID, projectId);
+        }
         if (currentConversation != null) {
             outState.putString(STATE_CONVERSATION_ID, currentConversation.getId());
         }
         if (modelOverride != null && !modelOverride.isEmpty()) {
             outState.putString(STATE_MODEL_OVERRIDE, modelOverride);
         }
+        outState.putBoolean(STATE_TOOLS_ENABLED, toolsEnabled);
     }
 
     @Override
@@ -216,9 +237,24 @@ public class AiChatFragment extends Fragment {
     }
 
     private void setupListeners() {
+        binding.chipChatProject.setOnClickListener(v -> {
+            if (isStreaming) return;
+            AiUiSupport.showProjectPicker(this, backgroundExecutor, mainHandler, projectId, scId -> {
+                projectId = scId;
+                restoreOrInitConversation(null);
+                loadProjectContextBanner();
+                refreshControlChips();
+                renderMessages(false);
+            });
+        });
         binding.chipProvider.setOnClickListener(v -> showProviderPicker());
         binding.chipModel.setOnClickListener(v -> showModelOverrideDialog());
         binding.chipMode.setOnClickListener(v -> showModePicker());
+        binding.chipTools.setOnClickListener(v -> {
+            if (isStreaming) return;
+            toolsEnabled = !toolsEnabled;
+            refreshControlChips();
+        });
         binding.chipHistory.setOnClickListener(v -> showHistoryDialog());
         binding.chipNewChat.setOnClickListener(v -> startNewConversation());
         binding.btnConfigureProvider.setOnClickListener(v -> navigateToProviders());
@@ -284,9 +320,26 @@ public class AiChatFragment extends Fragment {
                 : AiGenerationMode.GENERAL_CHAT;
         binding.chipMode.setText(getString(R.string.ai_chat_mode_chip, mode.getDisplayName()));
 
+        boolean hasProject = projectId != null && !projectId.trim().isEmpty();
+        binding.chipChatProject.setText(hasProject
+                ? getString(R.string.ai_studio_project_workspace, projectId)
+                : getString(R.string.ai_editor_select_project));
+
+        int mcpTools = mcpManager.listAllConnectedTools().size();
+        if (!toolsEnabled) {
+            binding.chipTools.setText(R.string.ai_chat_tools_off);
+        } else {
+            String toolScope = hasProject
+                    ? (mcpTools > 0 ? "Project + " + mcpTools + " MCP" : "Project")
+                    : (mcpTools > 0 ? mcpTools + " MCP" : "Project (pick project)");
+            binding.chipTools.setText(getString(R.string.ai_chat_tools_ready, toolScope));
+        }
+
         boolean controlsEnabled = !isStreaming;
+        binding.chipChatProject.setEnabled(controlsEnabled);
         binding.chipProvider.setEnabled(controlsEnabled);
         binding.chipMode.setEnabled(controlsEnabled);
+        binding.chipTools.setEnabled(controlsEnabled);
         binding.chipHistory.setEnabled(controlsEnabled);
         binding.chipNewChat.setEnabled(controlsEnabled);
         updateComposerControls();
@@ -431,19 +484,37 @@ public class AiChatFragment extends Fragment {
         final AiGenerationMode mode = currentConversation.getMode();
         final String apiKey = providerRepository.getApiKey(provider.getId());
         final Map<String, String> customHeaders = providerRepository.getCustomHeaders(provider);
+        executeChatRound(seq, cancelFlag, provider, effectiveModel, settings, mode,
+                apiKey, customHeaders, new ArrayList<>(historyForPrompt), new ArrayList<>(), 0);
+    }
 
+    private void executeChatRound(long seq,
+                                  @NonNull AtomicBoolean cancelFlag,
+                                  @NonNull AiProviderConfig provider,
+                                  @NonNull String effectiveModel,
+                                  @NonNull AiStudioSettings settings,
+                                  @NonNull AiGenerationMode mode,
+                                  @Nullable String apiKey,
+                                  @NonNull Map<String, String> customHeaders,
+                                  @NonNull List<ChatMessage> workingHistory,
+                                  @NonNull List<String> usedToolLabels,
+                                  int round) {
         backgroundExecutor.execute(() -> {
             if (cancelFlag.get()) {
                 return;
             }
             List<ChatMessage> composed = promptComposer.composeMessages(
-                    settings, mode, projectId, historyForPrompt);
+                    settings, mode, projectId, workingHistory);
+            List<AiToolDefinition> tools = round < AgentToolLoopCoordinator.MAX_TOOL_ROUNDS
+                    ? toolCoordinator.collectAvailableTools(toolsEnabled, projectId)
+                    : Collections.emptyList();
             if (cancelFlag.get()) {
                 return;
             }
 
             AiChatRequest request = new AiChatRequest.Builder()
                     .messages(composed)
+                    .tools(tools)
                     .modelOverride(effectiveModel)
                     .temperatureOverride(provider.getTemperature())
                     .maxTokensOverride(provider.getMaxTokens())
@@ -486,7 +557,18 @@ public class AiChatFragment extends Fragment {
                             public void onComplete(@NonNull ChatMessage assistantMessage,
                                                    @NonNull UsageInfo usage) {
                                 mainHandler.removeCallbacks(streamFlushRunnable);
-                                mainHandler.post(() -> finishStreamingSuccess(seq, assistantMessage));
+                                if (!assistantMessage.getToolCalls().isEmpty()
+                                        && round < AgentToolLoopCoordinator.MAX_TOOL_ROUNDS
+                                        && !cancelFlag.get()) {
+                                    mainHandler.post(() -> handleToolCallsRound(
+                                            seq, cancelFlag, provider, effectiveModel, settings, mode,
+                                            apiKey, customHeaders, workingHistory, usedToolLabels,
+                                            round, assistantMessage));
+                                    return;
+                                }
+                                ChatMessage finalized = finalizeAssistantWithToolSummary(
+                                        assistantMessage, usedToolLabels);
+                                mainHandler.post(() -> finishStreamingSuccess(seq, finalized));
                             }
 
                             @Override
@@ -513,6 +595,104 @@ public class AiChatFragment extends Fragment {
                 mainHandler.post(() -> finishStreamingError(seq, msg));
             }
         });
+    }
+
+    private void handleToolCallsRound(long seq,
+                                      @NonNull AtomicBoolean cancelFlag,
+                                      @NonNull AiProviderConfig provider,
+                                      @NonNull String effectiveModel,
+                                      @NonNull AiStudioSettings settings,
+                                      @NonNull AiGenerationMode mode,
+                                      @Nullable String apiKey,
+                                      @NonNull Map<String, String> customHeaders,
+                                      @NonNull List<ChatMessage> workingHistory,
+                                      @NonNull List<String> usedToolLabels,
+                                      int round,
+                                      @NonNull ChatMessage assistantToolCallMessage) {
+        synchronized (streamLock) {
+            if (seq != activeRequestSeq || cancelFlag.get()) return;
+        }
+        if (!isAdded() || binding == null) return;
+
+        List<ToolCallRequest> calls = assistantToolCallMessage.getToolCalls();
+        applyStreamingSnapshot(seq, getString(R.string.ai_chat_tools_running, calls.size()));
+
+        AgentToolLoopCoordinator.BatchEvaluation eval = toolCoordinator.evaluateBatch(calls);
+        if (!eval.requiresUserApproval()) {
+            executeToolBatchAndContinue(seq, cancelFlag, provider, effectiveModel, settings, mode,
+                    apiKey, customHeaders, workingHistory, usedToolLabels, round,
+                    assistantToolCallMessage, Collections.emptyMap());
+            return;
+        }
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_chat_mcp_approval_title)
+                .setMessage(AgentToolLoopCoordinator.buildApprovalPromptSummary(eval.approvalRequiredCalls))
+                .setCancelable(false)
+                .setPositiveButton(R.string.ai_chat_mcp_approve, (d, w) -> {
+                    Map<String, Boolean> approved = new HashMap<>();
+                    for (AgentToolLoopCoordinator.PendingApprovalItem item : eval.approvalRequiredCalls) {
+                        approved.put(item.request.getId(), Boolean.TRUE);
+                    }
+                    executeToolBatchAndContinue(seq, cancelFlag, provider, effectiveModel, settings, mode,
+                            apiKey, customHeaders, workingHistory, usedToolLabels, round,
+                            assistantToolCallMessage, approved);
+                })
+                .setNegativeButton(R.string.ai_chat_mcp_decline, (d, w) ->
+                        executeToolBatchAndContinue(seq, cancelFlag, provider, effectiveModel, settings, mode,
+                                apiKey, customHeaders, workingHistory, usedToolLabels, round,
+                                assistantToolCallMessage, Collections.emptyMap()))
+                .show();
+    }
+
+    private void executeToolBatchAndContinue(long seq,
+                                             @NonNull AtomicBoolean cancelFlag,
+                                             @NonNull AiProviderConfig provider,
+                                             @NonNull String effectiveModel,
+                                             @NonNull AiStudioSettings settings,
+                                             @NonNull AiGenerationMode mode,
+                                             @Nullable String apiKey,
+                                             @NonNull Map<String, String> customHeaders,
+                                             @NonNull List<ChatMessage> workingHistory,
+                                             @NonNull List<String> usedToolLabels,
+                                             int round,
+                                             @NonNull ChatMessage assistantToolCallMessage,
+                                             @NonNull Map<String, Boolean> decisions) {
+        backgroundExecutor.execute(() -> {
+            if (cancelFlag.get()) return;
+            ProjectWorkspace ws = projectId != null && !projectId.isEmpty()
+                    ? ProjectWorkspace.forSketchwareProject(projectId) : null;
+            AgentToolLoopCoordinator.ExecutionBatchResult execRes =
+                    toolCoordinator.executeBatchWithDecisions(
+                            assistantToolCallMessage.getToolCalls(),
+                            ws,
+                            new ProjectContextScanner.DefaultSketchwareMetadataAdapter(),
+                            decisions);
+            List<ChatMessage> nextWorking = new ArrayList<>(workingHistory);
+            nextWorking.add(assistantToolCallMessage);
+            nextWorking.addAll(execRes.toolResultMessages);
+            List<String> nextLabels = new ArrayList<>(usedToolLabels);
+            nextLabels.addAll(execRes.executedToolLabels);
+
+            synchronized (streamLock) {
+                if (seq != activeRequestSeq || cancelFlag.get()) return;
+                streamBuffer.setLength(0);
+                flushScheduled = false;
+            }
+            executeChatRound(seq, cancelFlag, provider, effectiveModel, settings, mode,
+                    apiKey, customHeaders, nextWorking, nextLabels, round + 1);
+        });
+    }
+
+    @NonNull
+    private static ChatMessage finalizeAssistantWithToolSummary(@NonNull ChatMessage assistant,
+                                                                @NonNull List<String> usedToolLabels) {
+        if (usedToolLabels.isEmpty()) {
+            return assistant;
+        }
+        String body = assistant.getContent();
+        String banner = "> *Tools used: " + String.join(", ", usedToolLabels) + "*\n\n";
+        return assistant.toBuilder().content(banner + body).build();
     }
 
     private void applyStreamingSnapshot(long seq, @NonNull String text) {

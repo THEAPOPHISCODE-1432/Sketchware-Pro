@@ -24,6 +24,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
 
     public static final String EXTRA_SC_ID = "sc_id";
     public static final String EXTRA_SECTION = "initial_section";
+    public static final String EXTRA_INITIAL_MODE = "initial_mode";
     private static final String STATE_SECTION = "state_section";
     private static final String STATE_PROJECT_ID = "state_project_id";
 
@@ -40,12 +41,22 @@ public class AiStudioActivity extends BaseAppCompatActivity {
     public static Intent createIntent(@NonNull Context context,
                                       @Nullable String scId,
                                       @Nullable AiStudioSection section) {
+        return createIntent(context, scId, section, null);
+    }
+
+    public static Intent createIntent(@NonNull Context context,
+                                      @Nullable String scId,
+                                      @Nullable AiStudioSection section,
+                                      @Nullable AiGenerationMode initialMode) {
         Intent intent = new Intent(context, AiStudioActivity.class);
         if (scId != null && !scId.trim().isEmpty()) {
             intent.putExtra(EXTRA_SC_ID, scId.trim());
         }
         if (section != null) {
             intent.putExtra(EXTRA_SECTION, section.getKey());
+        }
+        if (initialMode != null) {
+            intent.putExtra(EXTRA_INITIAL_MODE, initialMode.name());
         }
         return intent;
     }
@@ -70,13 +81,23 @@ public class AiStudioActivity extends BaseAppCompatActivity {
             currentSection = extraSection != null
                     ? AiStudioSection.fromKey(extraSection)
                     : AiStudioSection.AI_CHAT;
+            String extraMode = getIntent().getStringExtra(EXTRA_INITIAL_MODE);
+            if (extraMode != null) {
+                try {
+                    pendingCodeMode = AiGenerationMode.valueOf(extraMode);
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
         }
 
         binding.aiToolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         updateToolbarSubtitle();
 
         setupTabs();
-        selectSection(currentSection, false);
+        if (savedInstanceState == null
+                || getSupportFragmentManager().findFragmentById(binding.aiContentContainer.getId()) == null) {
+            selectSection(currentSection, false);
+        }
     }
 
     @Override
@@ -86,6 +107,12 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         if (projectId != null) {
             outState.putString(STATE_PROJECT_ID, projectId);
         }
+    }
+
+    public void setActiveProjectId(@Nullable String newProjectId) {
+        this.projectId = newProjectId != null && !newProjectId.trim().isEmpty()
+                ? newProjectId.trim() : null;
+        updateToolbarSubtitle();
     }
 
     public void navigateToSection(@NonNull AiStudioSection section) {
@@ -185,7 +212,6 @@ public class AiStudioActivity extends BaseAppCompatActivity {
             case MCP_SERVERS -> new AiMcpServersFragment();
             case AI_PROVIDERS -> new AiProvidersFragment();
             case SETTINGS -> new AiSettingsFragment();
-            default -> AiPhasePendingFragment.newInstance(section);
         };
     }
 }

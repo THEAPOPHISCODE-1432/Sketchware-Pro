@@ -22,6 +22,9 @@ import mod.hey.studios.util.CompileLogHelper;
 import mod.hey.studios.util.Helper;
 import mod.jbk.diagnostic.CompileErrorSaver;
 import mod.jbk.util.AddMarginOnApplyWindowInsetsListener;
+import pro.sketchware.ai.model.AiGenerationMode;
+import pro.sketchware.ai.model.AiStudioSection;
+import pro.sketchware.ai.ui.AiStudioActivity;
 import pro.sketchware.databinding.CompileLogBinding;
 import pro.sketchware.utility.SketchwareUtil;
 import pro.sketchware.R;
@@ -107,6 +110,10 @@ public class CompileLogActivity extends BaseAppCompatActivity {
         });
 
         binding.formatButton.setOnClickListener(v -> options.show());
+        binding.aiFixButton.setOnClickListener(v -> {
+            startActivity(AiStudioActivity.createIntent(
+                    this, sc_id, AiStudioSection.CODE_ASSISTANT, AiGenerationMode.FIX_ERRORS));
+        });
 
         applyLogViewerPreferences();
 
