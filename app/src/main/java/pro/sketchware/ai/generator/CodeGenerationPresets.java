@@ -92,6 +92,14 @@ public final class CodeGenerationPresets {
                     "",
                     "Optimize memory usage, UI responsiveness, and thread safety across the selected project file.",
                     "Identify leaks, main-thread I/O, redundant allocations, or security weaknesses and provide minimal safe patches."
+            ),
+            new Preset(
+                    AiGenerationMode.ADD_FEATURE,
+                    "Add Feature",
+                    true,
+                    "",
+                    "Add a complete feature (Firebase Auth, Google Sign-In, Notifications, Camera, Offline DB, Payment Checkout, Multilingual, Settings).",
+                    "Analyze project architecture, identify permissions/activities/dependencies, generate complete files, and validate compatibility."
             )
     );
 

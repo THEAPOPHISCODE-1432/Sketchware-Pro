@@ -19,6 +19,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -29,6 +30,9 @@ import io.noties.markwon.Markwon;
 import mod.jbk.diagnostic.CompileErrorSaver;
 import pro.sketchware.R;
 import pro.sketchware.ai.context.ProjectMemoryStore;
+import pro.sketchware.ai.feature.FeatureCompatibilityAnalyzer;
+import pro.sketchware.ai.feature.FeatureTemplateRegistry;
+import pro.sketchware.ai.generator.AppGenerationParser;
 import pro.sketchware.ai.generator.CodeGenerationPresets;
 import pro.sketchware.ai.model.AiGenerationMode;
 import pro.sketchware.ai.model.AiProviderConfig;
@@ -70,6 +74,7 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
     @Nullable
     private String contextFileRelPath;
     private AiGenerationMode activeMode = AiGenerationMode.GENERATE_JAVA;
+    private FeatureTemplateRegistry.FeatureSpec selectedFeature = FeatureTemplateRegistry.getFeatures().get(0);
     @Nullable
     private ChangePlan currentPlan;
     private String latestOutputMarkdown = "";
@@ -134,9 +139,11 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         }
 
         populateModeChips();
+        populateFeatureChips();
         setupListeners();
         refreshContextChips();
         updateModeGuidance();
+        refreshFeatureCompatibilityAudit();
     }
 
     @Override
@@ -183,6 +190,25 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         }
     }
 
+    private void populateFeatureChips() {
+        int checkedId = View.NO_ID;
+        for (FeatureTemplateRegistry.FeatureSpec spec : FeatureTemplateRegistry.getFeatures()) {
+            Chip chip = new Chip(requireContext());
+            chip.setId(View.generateViewId());
+            chip.setCheckable(true);
+            chip.setCheckedIconVisible(true);
+            chip.setText(spec.label);
+            chip.setTag(spec);
+            binding.featureChipGroup.addView(chip);
+            if (spec.id.equals(selectedFeature.id)) {
+                checkedId = chip.getId();
+            }
+        }
+        if (checkedId != View.NO_ID) {
+            binding.featureChipGroup.check(checkedId);
+        }
+    }
+
     private void setupListeners() {
         binding.chipCodeProject.setOnClickListener(v ->
                 AiUiSupport.showProjectPicker(this, executor, mainHandler, activeProjectId, scId -> {
@@ -190,6 +216,7 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                     contextFileRelPath = null;
                     currentPlan = null;
                     refreshContextChips();
+                    refreshFeatureCompatibilityAudit();
                 }));
 
         binding.chipCodeContextFile.setOnClickListener(v -> pickContextFile());
@@ -200,6 +227,19 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
             if (child != null && child.getTag() instanceof CodeGenerationPresets.Preset preset) {
                 activeMode = preset.mode;
                 updateModeGuidance();
+                refreshFeatureCompatibilityAudit();
+            }
+        });
+
+        binding.featureChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) return;
+            View child = group.findViewById(checkedIds.get(0));
+            if (child != null && child.getTag() instanceof FeatureTemplateRegistry.FeatureSpec spec) {
+                selectedFeature = spec;
+                if (binding != null && activeMode == AiGenerationMode.ADD_FEATURE) {
+                    binding.inputCodePrompt.setText(spec.defaultPrompt);
+                }
+                refreshFeatureCompatibilityAudit();
             }
         });
 
@@ -250,10 +290,44 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         CodeGenerationPresets.Preset preset = CodeGenerationPresets.forMode(activeMode);
         binding.codeModeGuidance.setText(preset.modeGuidance);
         binding.switchIncludeCompileLog.setChecked(activeMode == AiGenerationMode.FIX_ERRORS);
-        if (binding.inputCodePrompt.getText() == null
+        binding.featurePanel.setVisibility(
+                activeMode == AiGenerationMode.ADD_FEATURE ? View.VISIBLE : View.GONE);
+        if (activeMode == AiGenerationMode.ADD_FEATURE
+                && (binding.inputCodePrompt.getText() == null
+                || binding.inputCodePrompt.getText().toString().trim().isEmpty())) {
+            binding.inputCodePrompt.setText(selectedFeature.defaultPrompt);
+        } else if (binding.inputCodePrompt.getText() == null
                 || binding.inputCodePrompt.getText().toString().trim().isEmpty()) {
             binding.inputCodePrompt.setHint(preset.placeholderPrompt);
         }
+    }
+
+    private void refreshFeatureCompatibilityAudit() {
+        if (binding == null || activeMode != AiGenerationMode.ADD_FEATURE) return;
+        final String targetProject = activeProjectId;
+        final FeatureTemplateRegistry.FeatureSpec feature = selectedFeature;
+        executor.execute(() -> {
+            ProjectContextSnapshot snap = null;
+            if (targetProject != null && !targetProject.isEmpty()) {
+                snap = scanner.scanWorkspace(
+                        ProjectWorkspace.forSketchwareProject(targetProject),
+                        new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
+            }
+            FeatureCompatibilityAnalyzer.LibraryStatus libs =
+                    FeatureCompatibilityAnalyzer.readSketchwareLibraryStatus(targetProject);
+            FeatureCompatibilityAnalyzer.CompatibilityReport report =
+                    FeatureCompatibilityAnalyzer.analyzePreGeneration(feature, snap, libs);
+            StringBuilder sb = new StringBuilder();
+            for (String w : report.warnings) sb.append("⚠ ").append(w).append('\n');
+            for (String i : report.infoNotes) sb.append("• ").append(i).append('\n');
+            sb.append("• ").append(feature.integrationGuidance);
+            String text = sb.toString().trim();
+            mainHandler.post(() -> {
+                if (binding != null && isAdded()) {
+                    binding.featureCompatText.setText(text);
+                }
+            });
+        });
     }
 
     private void pickContextFile() {
@@ -325,14 +399,22 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
 
             StringBuilder body = new StringBuilder();
             body.append(preset.modeGuidance).append('\n');
-            if (preset.requestsStructuredFiles) {
+            if (activeMode == AiGenerationMode.ADD_FEATURE) {
+                body.append("Selected Feature Integration Goal: ").append(selectedFeature.label).append('\n')
+                        .append("Guidance: ").append(selectedFeature.integrationGuidance).append('\n')
+                        .append("Include a single ```json ... ``` blueprint with `summary`, optional `permissions` array, optional non-MainActivity `activities` array, and full `changes` array (`create`/`modify` files under files/java/, files/resource/, Injection/).\n\n");
+            } else if (preset.requestsStructuredFiles) {
                 String hint = contextFileRelPath != null ? contextFileRelPath : preset.focusPathHint;
                 body.append(AiFileEditParser.buildEditPlanInstruction(hint)).append("\n\n");
             }
 
+            List<String> existingPerms = Collections.emptyList();
+            List<String> existingActs = Collections.emptyList();
             if (activeProjectId != null && !activeProjectId.isEmpty()) {
                 ProjectContextSnapshot snap = scanner.scanWorkspace(
                         ws, new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
+                existingPerms = snap.getPermissions();
+                existingActs = snap.getActivities();
                 body.append(snap.toPromptSummary()).append("\n\n");
 
                 if (contextFileRelPath != null) {
@@ -370,6 +452,10 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                     .streamOverride(provider.isStreamingEnabled())
                     .build();
 
+            final List<String> permsSnap = existingPerms;
+            final List<String> actsSnap = existingActs;
+            final FeatureTemplateRegistry.FeatureSpec featureSnap = selectedFeature;
+            final AiGenerationMode modeSnap = activeMode;
             try {
                 AiChatHandle handle = chatClient.sendChat(
                         provider, apiKey, customHeaders, req,
@@ -381,7 +467,8 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                             @Override
                             public void onComplete(@NonNull ChatMessage assistantMessage,
                                                    @NonNull UsageInfo usage) {
-                                processAssistantOutput(seq, ws, assistantMessage.getContent());
+                                processAssistantOutput(seq, ws, modeSnap, featureSnap,
+                                        permsSnap, actsSnap, assistantMessage.getContent());
                             }
 
                             @Override
@@ -418,25 +505,54 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
 
     private void processAssistantOutput(long seq,
                                         @NonNull ProjectWorkspace ws,
+                                        @NonNull AiGenerationMode modeUsed,
+                                        @NonNull FeatureTemplateRegistry.FeatureSpec featureUsed,
+                                        @NonNull List<String> existingPerms,
+                                        @NonNull List<String> existingActs,
                                         @NonNull String rawResponse) {
-        AiFileEditParser.ParsedEditResponse parsed = AiFileEditParser.parseResponse(rawResponse);
         ChangePlan stagedPlan = null;
-        if (parsed.hasEdits()) {
-            try {
-                String title = !parsed.summary.isEmpty() ? parsed.summary : activeMode.getDisplayName();
-                stagedPlan = changePlanEngine.buildPlanFromSpecs(ws, title, parsed.summary, parsed.edits);
-            } catch (Exception ignored) {
+        String displayMarkdown = rawResponse;
+
+        if (modeUsed == AiGenerationMode.ADD_FEATURE) {
+            AppGenerationParser.ParsedAppBlueprint blueprint =
+                    AppGenerationParser.parseAppResponse(rawResponse, existingPerms, existingActs);
+            if (blueprint.parseError == null && blueprint.hasGeneratedFiles()) {
+                try {
+                    String title = !blueprint.summary.isEmpty()
+                            ? blueprint.summary : "Add Feature: " + featureUsed.label;
+                    stagedPlan = changePlanEngine.buildPlanFromSpecs(
+                            ws, title, blueprint.summary, blueprint.fileSpecs);
+                    FeatureCompatibilityAnalyzer.CompatibilityReport audit =
+                            FeatureCompatibilityAnalyzer.auditGeneratedBlueprint(featureUsed, blueprint);
+                    StringBuilder auditMd = new StringBuilder();
+                    auditMd.append("### Feature Compatibility Audit (").append(featureUsed.label).append(")\n");
+                    for (String w : audit.warnings) auditMd.append("- **Warning:** ").append(w).append('\n');
+                    for (String i : audit.infoNotes) auditMd.append("- ").append(i).append('\n');
+                    auditMd.append("\n---\n\n").append(rawResponse);
+                    displayMarkdown = auditMd.toString();
+                } catch (Exception ignored) {
+                }
+            }
+        } else {
+            AiFileEditParser.ParsedEditResponse parsed = AiFileEditParser.parseResponse(rawResponse);
+            if (parsed.hasEdits()) {
+                try {
+                    String title = !parsed.summary.isEmpty() ? parsed.summary : modeUsed.getDisplayName();
+                    stagedPlan = changePlanEngine.buildPlanFromSpecs(ws, title, parsed.summary, parsed.edits);
+                } catch (Exception ignored) {
+                }
             }
         }
 
         final ChangePlan finalPlan = stagedPlan;
+        final String finalMarkdown = displayMarkdown;
         mainHandler.post(() -> {
             if (seq != activeSeq || binding == null || !isAdded()) return;
             setRunning(false);
-            latestOutputMarkdown = rawResponse;
+            latestOutputMarkdown = finalMarkdown;
             currentPlan = finalPlan;
             binding.codeOutputCard.setVisibility(View.VISIBLE);
-            markwon.setMarkdown(binding.codeOutputMarkdown, rawResponse);
+            markwon.setMarkdown(binding.codeOutputMarkdown, finalMarkdown);
 
             if (finalPlan != null && !finalPlan.getProposals().isEmpty()) {
                 binding.btnCodeReviewApply.setVisibility(View.VISIBLE);

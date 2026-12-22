@@ -28,11 +28,18 @@ public final class AiHttpHeaders {
                                         @NonNull AiProviderConfig config,
                                         @Nullable String apiKey,
                                         @Nullable Map<String, String> customHeaders) {
-        AuthType authType = config.getAuthType();
+        return apply(builder, config.getAuthType(), config.getAuthHeaderName(), apiKey, customHeaders);
+    }
+
+    public static Request.Builder apply(@NonNull Request.Builder builder,
+                                        @NonNull AuthType authType,
+                                        @NonNull String authHeaderName,
+                                        @Nullable String apiKey,
+                                        @Nullable Map<String, String> customHeaders) {
         if (authType != AuthType.NONE && apiKey != null && !apiKey.trim().isEmpty()) {
-            String headerName = config.getAuthHeaderName().isEmpty()
+            String headerName = authHeaderName.trim().isEmpty()
                     ? authType.getDefaultHeaderName()
-                    : config.getAuthHeaderName();
+                    : authHeaderName.trim();
             String value = authType.getValuePrefix() + apiKey.trim();
             builder.header(headerName, value);
         }

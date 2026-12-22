@@ -2,6 +2,7 @@ package pro.sketchware.ai.security;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -147,6 +148,40 @@ public final class EndpointValidator {
             }
         }
         return false;
+    }
+
+    public static Map<String, String> parseCustomHeaders(String raw) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return map;
+        }
+        String[] lines = raw.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            int sep = trimmed.indexOf(':');
+            if (sep <= 0) {
+                throw new IllegalArgumentException("Expected 'Header-Name: value' format");
+            }
+            String name = trimmed.substring(0, sep).trim();
+            String value = trimmed.substring(sep + 1).trim();
+            validateHeaderName(name);
+            validateHeaderValue(value);
+            map.put(name, value);
+        }
+        return map;
+    }
+
+    public static String formatCustomHeaders(Map<String, String> headers) {
+        if (headers == null || headers.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(entry.getKey()).append(": ").append(entry.getValue());
+        }
+        return sb.toString();
     }
 
     private static String stripTrailingSlash(String url) {

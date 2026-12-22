@@ -286,7 +286,7 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
 
         Map<String, String> customHeaders;
         try {
-            customHeaders = parseCustomHeaders(textOf(binding.inputCustomHeaders));
+            customHeaders = EndpointValidator.parseCustomHeaders(textOf(binding.inputCustomHeaders));
         } catch (IllegalArgumentException e) {
             binding.customHeadersLayout.setError(e.getMessage());
             return null;
@@ -409,28 +409,6 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
         binding.temperatureLayout.setError(null);
         binding.maxTokensLayout.setError(null);
         binding.timeoutLayout.setError(null);
-    }
-
-    private static Map<String, String> parseCustomHeaders(String raw) {
-        Map<String, String> map = new LinkedHashMap<>();
-        if (raw == null || raw.trim().isEmpty()) {
-            return map;
-        }
-        String[] lines = raw.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty()) continue;
-            int sep = trimmed.indexOf(':');
-            if (sep <= 0) {
-                throw new IllegalArgumentException("Expected 'Header-Name: value' format");
-            }
-            String name = trimmed.substring(0, sep).trim();
-            String value = trimmed.substring(sep + 1).trim();
-            EndpointValidator.validateHeaderName(name);
-            EndpointValidator.validateHeaderValue(value);
-            map.put(name, value);
-        }
-        return map;
     }
 
     private static String textOf(android.widget.TextView editText) {

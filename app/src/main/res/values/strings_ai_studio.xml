@@ -242,4 +242,40 @@
     <string name="ai_code_prompt_hint">Describe the Java class, XML layout, database, API client, fix, or code question...</string>
     <string name="ai_code_generate">Run Code Assistant</string>
     <string name="ai_code_output_title">Assistant Output</string>
+
+    <!-- Feature Generator & MCP Servers UI (Phase 6) -->
+    <string name="ai_feature_presets_label">Feature Blueprints (Add Custom Feature)</string>
+    <string name="ai_feature_compat_title">Compatibility &amp; Dependency Audit</string>
+    <string name="ai_mcp_security_title">Zero-Trust MCP Execution</string>
+    <string name="ai_mcp_security_summary">Supports Streamable HTTP (HTTPS by default or explicit localhost). Stdio subprocesses are disabled inside the Android sandbox. Remote tools NEVER run without your explicit approval.</string>
+    <string name="ai_mcp_empty_title">No MCP Servers Configured</string>
+    <string name="ai_mcp_empty_body">Add a remote HTTPS or local companion Streamable HTTP MCP server to discover tools, resources, and prompts.</string>
+    <string name="ai_mcp_add">Add MCP Server</string>
+    <string name="ai_mcp_edit">Edit MCP Server</string>
+    <string name="ai_mcp_name_hint">Server Name</string>
+    <string name="ai_mcp_url_hint">MCP Streamable HTTP Endpoint URL</string>
+    <string name="ai_mcp_transport_hint">Transport</string>
+    <string name="ai_mcp_allow_local">Allow http:// only for localhost / 127.0.0.1</string>
+    <string name="ai_mcp_save">Save MCP Server</string>
+    <string name="ai_mcp_connect">Connect</string>
+    <string name="ai_mcp_disconnect">Disconnect</string>
+    <string name="ai_mcp_connecting">Connecting to MCP server...</string>
+    <string name="ai_mcp_connected_badge">Connected</string>
+    <string name="ai_mcp_disconnected_badge">Offline</string>
+    <string name="ai_mcp_status_counts">%1$s · %2$d tools · %3$d resources · %4$d prompts</string>
+    <string name="ai_mcp_browse_tools">Tools (%1$d)</string>
+    <string name="ai_mcp_browse_resources">Resources (%1$d)</string>
+    <string name="ai_mcp_browse_prompts">Prompts (%1$d)</string>
+    <string name="ai_mcp_tools_empty">This MCP server did not advertise any tools.</string>
+    <string name="ai_mcp_resources_empty">This MCP server did not advertise any resources.</string>
+    <string name="ai_mcp_prompts_empty">This MCP server did not advertise any prompts.</string>
+    <string name="ai_mcp_tool_args_title">Run Tool: %1$s</string>
+    <string name="ai_mcp_tool_args_hint">Arguments JSON Object (e.g. {\"query\":\"...\"})</string>
+    <string name="ai_mcp_tool_review_btn">Review &amp; Approve Call</string>
+    <string name="ai_mcp_approval_title">Approve Remote MCP Tool Execution?</string>
+    <string name="ai_mcp_approval_msg">Server: %1$s (%2$s)\nTool: %3$s\n\nArguments:\n%4$s\n\nOnly approve remote tools you trust.</string>
+    <string name="ai_mcp_approve_execute">Approve &amp; Execute</string>
+    <string name="ai_mcp_result_title">MCP Output</string>
+    <string name="ai_mcp_delete_confirm">Delete MCP server \"%1$s\"?</string>
+    <string name="ai_mcp_enabled">Server enabled for AI tool integration</string>
 </resources>

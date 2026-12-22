@@ -161,6 +161,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
             case UI_DESIGNER -> AiUiDesignerFragment.newInstance(projectId);
             case PROJECT_EDITOR -> AiProjectEditorFragment.newInstance(projectId);
             case CODE_ASSISTANT -> AiCodeAssistantFragment.newInstance(projectId);
+            case MCP_SERVERS -> new AiMcpServersFragment();
             case AI_PROVIDERS -> new AiProvidersFragment();
             case SETTINGS -> new AiSettingsFragment();
             default -> AiPhasePendingFragment.newInstance(section);
