@@ -61,16 +61,16 @@ public enum AiStudioSection {
     }
 
     public boolean isImplementedNow() {
-        return targetPhase <= 2;
+        return targetPhase <= 3;
     }
 
     public static AiStudioSection fromKey(String key) {
-        if (key == null) return AI_PROVIDERS;
+        if (key == null) return AI_CHAT;
         for (AiStudioSection section : values()) {
             if (section.key.equals(key)) {
                 return section;
             }
         }
-        return AI_PROVIDERS;
+        return AI_CHAT;
     }
 }

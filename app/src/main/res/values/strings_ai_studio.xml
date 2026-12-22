@@ -28,7 +28,7 @@
 
     <!-- Phase pending status -->
     <string name="ai_studio_phase_badge">Scheduled for Phase %1$d</string>
-    <string name="ai_studio_phase_pending_note">This module is not active in Phase 2 yet. Placeholder controls are intentionally omitted until its real backend implementation lands.</string>
+    <string name="ai_studio_phase_pending_note">This module is not implemented yet. Placeholder controls are intentionally omitted until its real backend implementation lands.</string>
     <string name="ai_studio_active_provider_status">Active AI provider: %1$s (%2$s)</string>
     <string name="ai_studio_no_provider_status">No AI provider configured yet. Add an OpenAI-compatible or Custom URL provider first.</string>
     <string name="ai_studio_open_providers">Configure AI Providers</string>
@@ -93,4 +93,42 @@
     <string name="ai_settings_reset">Reset Defaults</string>
     <string name="ai_settings_saved">AI Studio settings saved</string>
     <string name="ai_settings_reset_done">Settings restored to defaults</string>
+
+    <!-- AI Chat UI (Phase 3) -->
+    <string name="ai_chat_provider_select">Select Provider</string>
+    <string name="ai_chat_no_provider">No Provider</string>
+    <string name="ai_chat_model_chip">Model: %1$s</string>
+    <string name="ai_chat_mode_chip">Mode: %1$s</string>
+    <string name="ai_chat_history_btn">History</string>
+    <string name="ai_chat_new_chat_btn">New Chat</string>
+    <string name="ai_chat_provider_dialog_title">Select Active AI Provider</string>
+    <string name="ai_chat_model_dialog_title">Model Identifier</string>
+    <string name="ai_chat_model_dialog_hint">Model ID</string>
+    <string name="ai_chat_mode_dialog_title">Select AI Mode</string>
+    <string name="ai_chat_history_dialog_title">Conversation History</string>
+    <string name="ai_chat_history_empty">No saved conversations in this workspace yet.</string>
+    <string name="ai_chat_history_delete_confirm">Delete conversation \"%1$s\"?</string>
+    <string name="ai_chat_apply">Apply</string>
+    <string name="ai_chat_cancel">Cancel</string>
+    <string name="ai_chat_delete">Delete</string>
+    <string name="ai_chat_no_provider_banner">No AI provider configured or selected. Add a provider in AI Providers first.</string>
+    <string name="ai_chat_empty_title">Start a Project-Aware Conversation</string>
+    <string name="ai_chat_empty_body">Ask the AI agent to explain code, generate Java or Material 3 XML, design features, or diagnose build errors.</string>
+    <string name="ai_chat_prompt_hint">Ask AI about your project...</string>
+    <string name="ai_chat_send">Send</string>
+    <string name="ai_chat_stop">Stop</string>
+    <string name="ai_chat_retry">Retry</string>
+    <string name="ai_chat_copy">Copy</string>
+    <string name="ai_chat_copied">Copied to clipboard</string>
+    <string name="ai_chat_streaming_status">Generating response...</string>
+    <string name="ai_chat_role_user">You</string>
+    <string name="ai_chat_role_assistant">Assistant</string>
+    <string name="ai_chat_status_streaming">Streaming</string>
+    <string name="ai_chat_status_cancelled">Cancelled</string>
+    <string name="ai_chat_status_error">Error</string>
+    <string name="ai_chat_project_context_on">Context: Project #%1$s</string>
+    <string name="ai_chat_global_context_on">Context: Global workspace</string>
+    <string name="ai_chat_missing_key_error">API key is missing for %1$s. Add it in AI Providers.</string>
+    <string name="ai_chat_new_started">Started a new conversation</string>
+    <string name="ai_chat_msg_count">%1$d msgs</string>
 </resources>

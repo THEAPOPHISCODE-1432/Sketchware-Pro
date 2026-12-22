@@ -21,7 +21,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import pro.sketchware.ai.model.AiProviderConfig;
-import pro.sketchware.ai.model.AuthType;
+import pro.sketchware.ai.network.AiHttpHeaders;
 import pro.sketchware.ai.security.EndpointValidator;
 import pro.sketchware.ai.security.LogRedactor;
 
@@ -77,7 +77,7 @@ public final class ProviderConnectionTester {
                                            @Nullable String apiKey,
                                            @Nullable Map<String, String> customHeaders) {
         long startNs = System.nanoTime();
-        List<String> secretsToRedact = collectSecrets(apiKey, customHeaders);
+        List<String> secretsToRedact = AiHttpHeaders.collectSecrets(apiKey, customHeaders);
         try {
             AiProviderRepository.validateProvider(config, customHeaders);
             if (config.getAuthType().requiresSecret() && (apiKey == null || apiKey.trim().isEmpty())) {
@@ -95,7 +95,8 @@ public final class ProviderConnectionTester {
             if (!config.getModelsPath().isEmpty()) {
                 String modelsUrl = EndpointValidator.resolveEndpointUrl(
                         config.getBaseUrl(), config.getModelsPath(), config.isAllowLocalCleartext());
-                Request modelsReq = applyHeaders(new Request.Builder().url(modelsUrl).get(),
+                Request modelsReq = AiHttpHeaders.apply(
+                        new Request.Builder().url(modelsUrl).header("Accept", "application/json").get(),
                         config, apiKey, customHeaders).build();
 
                 try (Response resp = client.newCall(modelsReq).execute()) {
@@ -110,13 +111,13 @@ public final class ProviderConnectionTester {
                     if (resp.code() == 401 || resp.code() == 403) {
                         return new ConnectionResult(false, resp.code(), elapsedMs(startNs), Collections.emptyList(),
                                 "Authentication rejected (HTTP " + resp.code() + "): "
-                                        + extractErrorSummary(body, secretsToRedact));
+                                        + AiHttpHeaders.extractErrorSummary(body, secretsToRedact));
                     }
                     // If /models is unsupported (404/405), fall through to probe chat completion endpoint.
                     if (resp.code() != 404 && resp.code() != 405 && resp.code() != 501) {
                         return new ConnectionResult(false, resp.code(), elapsedMs(startNs), Collections.emptyList(),
                                 "Endpoint error (HTTP " + resp.code() + "): "
-                                        + extractErrorSummary(body, secretsToRedact));
+                                        + AiHttpHeaders.extractErrorSummary(body, secretsToRedact));
                     }
                 }
             }
@@ -135,8 +136,9 @@ public final class ProviderConnectionTester {
             messages.add(ping);
             payload.add("messages", messages);
 
-            Request chatReq = applyHeaders(
-                    new Request.Builder().url(chatUrl).post(RequestBody.create(payload.toString(), JSON_MEDIA_TYPE)),
+            Request chatReq = AiHttpHeaders.apply(
+                    new Request.Builder().url(chatUrl).header("Accept", "application/json")
+                            .post(RequestBody.create(payload.toString(), JSON_MEDIA_TYPE)),
                     config, apiKey, customHeaders
             ).build();
 
@@ -148,34 +150,13 @@ public final class ProviderConnectionTester {
                 }
                 return new ConnectionResult(false, resp.code(), elapsedMs(startNs), models,
                         "Chat endpoint error (HTTP " + resp.code() + "): "
-                                + extractErrorSummary(body, secretsToRedact));
+                                + AiHttpHeaders.extractErrorSummary(body, secretsToRedact));
             }
         } catch (IllegalArgumentException | IOException e) {
             return new ConnectionResult(false, 0, elapsedMs(startNs), Collections.emptyList(),
                     LogRedactor.redact(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(),
                             secretsToRedact));
         }
-    }
-
-    static Request.Builder applyHeaders(Request.Builder builder,
-                                        AiProviderConfig config,
-                                        @Nullable String apiKey,
-                                        @Nullable Map<String, String> customHeaders) {
-        builder.header("Accept", "application/json");
-        AuthType authType = config.getAuthType();
-        if (authType != AuthType.NONE && apiKey != null && !apiKey.trim().isEmpty()) {
-            String headerName = config.getAuthHeaderName().isEmpty()
-                    ? authType.getDefaultHeaderName()
-                    : config.getAuthHeaderName();
-            String value = authType.getValuePrefix() + apiKey.trim();
-            builder.header(headerName, value);
-        }
-        if (customHeaders != null) {
-            for (Map.Entry<String, String> entry : customHeaders.entrySet()) {
-                builder.header(entry.getKey(), entry.getValue());
-            }
-        }
-        return builder;
     }
 
     public static List<String> parseModelIds(String jsonBody) {
@@ -214,47 +195,6 @@ public final class ProviderConnectionTester {
         } catch (RuntimeException e) {
             return Collections.emptyList();
         }
-    }
-
-    private static String extractErrorSummary(String body, List<String> secretsToRedact) {
-        if (body == null || body.trim().isEmpty()) {
-            return "Empty response";
-        }
-        try {
-            JsonElement parsed = JsonParser.parseString(body);
-            if (parsed.isJsonObject()) {
-                JsonObject obj = parsed.getAsJsonObject();
-                if (obj.has("error")) {
-                    JsonElement err = obj.get("error");
-                    if (err.isJsonObject() && err.getAsJsonObject().has("message")) {
-                        return LogRedactor.redact(err.getAsJsonObject().get("message").getAsString(), secretsToRedact);
-                    }
-                    if (err.isJsonPrimitive()) {
-                        return LogRedactor.redact(err.getAsString(), secretsToRedact);
-                    }
-                }
-                if (obj.has("message") && obj.get("message").isJsonPrimitive()) {
-                    return LogRedactor.redact(obj.get("message").getAsString(), secretsToRedact);
-                }
-            }
-        } catch (RuntimeException ignored) {
-        }
-        String singleLine = body.replace('\n', ' ').replace('\r', ' ').trim();
-        if (singleLine.length() > 180) {
-            singleLine = singleLine.substring(0, 180) + "...";
-        }
-        return LogRedactor.redact(singleLine, secretsToRedact);
-    }
-
-    private static List<String> collectSecrets(@Nullable String apiKey, @Nullable Map<String, String> customHeaders) {
-        List<String> secrets = new ArrayList<>();
-        if (apiKey != null && !apiKey.isEmpty()) {
-            secrets.add(apiKey);
-        }
-        if (customHeaders != null) {
-            secrets.addAll(customHeaders.values());
-        }
-        return secrets;
     }
 
     private static long elapsedMs(long startNs) {

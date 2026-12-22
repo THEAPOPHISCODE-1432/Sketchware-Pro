@@ -62,7 +62,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
             String extraSection = getIntent().getStringExtra(EXTRA_SECTION);
             currentSection = extraSection != null
                     ? AiStudioSection.fromKey(extraSection)
-                    : AiStudioSection.AI_PROVIDERS;
+                    : AiStudioSection.AI_CHAT;
         }
 
         binding.aiToolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
@@ -140,6 +140,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
 
     private Fragment createFragmentForSection(@NonNull AiStudioSection section) {
         return switch (section) {
+            case AI_CHAT -> AiChatFragment.newInstance(projectId);
             case AI_PROVIDERS -> new AiProvidersFragment();
             case SETTINGS -> new AiSettingsFragment();
             default -> AiPhasePendingFragment.newInstance(section);
