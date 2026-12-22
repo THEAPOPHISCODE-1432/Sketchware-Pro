@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_studio_title">AI Studio</string>
+    <string name="ai_studio_subtitle">Agent &amp; Provider Configuration</string>
+    <string name="ai_studio_drawer_desc">AI coding agent, providers, MCP &amp; studio settings</string>
+    <string name="ai_studio_global_workspace">Global Workspace (No project selected)</string>
+    <string name="ai_studio_project_workspace">Project #%1$s</string>
+
+    <!-- 9 Navigation Sections -->
+    <string name="ai_studio_nav_chat">AI Chat</string>
+    <string name="ai_studio_nav_chat_desc">Multi-turn streaming AI chat with project awareness, history, cancel and retry.</string>
+    <string name="ai_studio_nav_builder">App Builder</string>
+    <string name="ai_studio_nav_builder_desc">Create full Android apps from natural-language prompts with manifest, Java, XML and resources.</string>
+    <string name="ai_studio_nav_ui">UI Designer</string>
+    <string name="ai_studio_nav_ui_desc">Generate and redesign Material 3 screens, themes, gradients and custom layouts.</string>
+    <string name="ai_studio_nav_editor">Project Editor</string>
+    <string name="ai_studio_nav_editor_desc">Inspect files, compute change plans, create backups, preview diffs and approve edits.</string>
+    <string name="ai_studio_nav_code">Code Assistant</string>
+    <string name="ai_studio_nav_code_desc">12 generation modes for Java, XML, databases, APIs, refactoring and code explanations.</string>
+    <string name="ai_studio_nav_build">Build Manager</string>
+    <string name="ai_studio_nav_build_desc">Compile APKs/AABs via ProjectBuilder, inspect logs, diagnose errors and auto-fix issues.</string>
+    <string name="ai_studio_nav_mcp">MCP Servers</string>
+    <string name="ai_studio_nav_mcp_desc">Connect Model Context Protocol servers, discover tools/resources/prompts with explicit approval.</string>
+    <string name="ai_studio_nav_providers">AI Providers</string>
+    <string name="ai_studio_nav_providers_desc">Configure OpenAI-compatible and Custom URL endpoints secured with Android Keystore.</string>
+    <string name="ai_studio_nav_settings">Settings</string>
+    <string name="ai_studio_nav_settings_desc">Customize system prompt, instructions, defaults and safety guardrails.</string>
+
+    <!-- Phase pending status -->
+    <string name="ai_studio_phase_badge">Scheduled for Phase %1$d</string>
+    <string name="ai_studio_phase_pending_note">This module is not active in Phase 2 yet. Placeholder controls are intentionally omitted until its real backend implementation lands.</string>
+    <string name="ai_studio_active_provider_status">Active AI provider: %1$s (%2$s)</string>
+    <string name="ai_studio_no_provider_status">No AI provider configured yet. Add an OpenAI-compatible or Custom URL provider first.</string>
+    <string name="ai_studio_open_providers">Configure AI Providers</string>
+    <string name="ai_studio_open_settings">Open Studio Settings</string>
+
+    <!-- Providers UI -->
+    <string name="ai_providers_security_title">Android Keystore Protected</string>
+    <string name="ai_providers_security_summary">API keys and custom auth headers are encrypted with AES-256-GCM via AndroidKeyStore and never stored in plaintext.</string>
+    <string name="ai_providers_empty_title">No AI Providers Configured</string>
+    <string name="ai_providers_empty_body">Add an OpenAI-compatible API or connect your own Custom URL server with HTTPS validation.</string>
+    <string name="ai_providers_add">Add Provider</string>
+    <string name="ai_providers_edit">Edit Provider</string>
+    <string name="ai_providers_preset_openai">OpenAI-Compatible</string>
+    <string name="ai_providers_preset_custom">Custom URL</string>
+    <string name="ai_providers_quick_preset">Quick Endpoint Preset</string>
+    <string name="ai_providers_name_hint">Provider Name</string>
+    <string name="ai_providers_base_url_hint">API Base URL (HTTPS)</string>
+    <string name="ai_providers_chat_path_hint">Chat Completion Endpoint / Path</string>
+    <string name="ai_providers_models_path_hint">Models Endpoint / Path (optional)</string>
+    <string name="ai_providers_auth_type_hint">Authentication Type</string>
+    <string name="ai_providers_auth_header_hint">Auth Header Name</string>
+    <string name="ai_providers_api_key_hint">API Key / Secret Token</string>
+    <string name="ai_providers_api_key_keep_helper">Leave blank while editing to keep the saved Keystore secret.</string>
+    <string name="ai_providers_clear_key">Clear saved API key</string>
+    <string name="ai_providers_custom_headers_hint">Custom Headers (Header-Name: value, one per line)</string>
+    <string name="ai_providers_custom_headers_helper">Values are encrypted via Android Keystore.</string>
+    <string name="ai_providers_model_hint">Model Identifier</string>
+    <string name="ai_providers_fetch_models">Fetch Models</string>
+    <string name="ai_providers_pick_model">Select Discovered Model</string>
+    <string name="ai_providers_temperature_hint">Temperature (0.0 – 2.0)</string>
+    <string name="ai_providers_max_tokens_hint">Max Tokens</string>
+    <string name="ai_providers_timeout_hint">Timeout (seconds)</string>
+    <string name="ai_providers_streaming">Enable streaming responses (SSE)</string>
+    <string name="ai_providers_allow_local_http">Allow http:// only for localhost / 127.0.0.1</string>
+    <string name="ai_providers_test_connection">Test Connection</string>
+    <string name="ai_providers_testing">Testing endpoint...</string>
+    <string name="ai_providers_save">Save Provider</string>
+    <string name="ai_providers_active_badge">Active</string>
+    <string name="ai_providers_set_active">Use Active</string>
+    <string name="ai_providers_test">Test</string>
+    <string name="ai_providers_edit_btn">Edit</string>
+    <string name="ai_providers_delete">Delete</string>
+    <string name="ai_providers_delete_confirm_title">Delete Provider?</string>
+    <string name="ai_providers_delete_confirm_msg">Delete \"%1$s\" and remove its encrypted Keystore credentials?</string>
+    <string name="ai_providers_key_saved">Keystore secret saved (%1$s)</string>
+    <string name="ai_providers_key_missing">No API key saved</string>
+    <string name="ai_providers_auth_none_label">No authentication header</string>
+    <string name="ai_providers_saved">Provider saved securely</string>
+    <string name="ai_providers_deleted">Provider deleted</string>
+    <string name="ai_providers_activated">Active provider set to %1$s</string>
+    <string name="ai_providers_no_models_found">Connected, but server returned no model list.</string>
+
+    <!-- Studio Settings UI -->
+    <string name="ai_settings_prompts_section">System Prompt &amp; Instructions</string>
+    <string name="ai_settings_system_prompt_hint">System Prompt</string>
+    <string name="ai_settings_custom_instructions_hint">Custom Instructions</string>
+    <string name="ai_settings_defaults_section">Default Model Parameters</string>
+    <string name="ai_settings_safety_section">Security &amp; Editing Guardrails</string>
+    <string name="ai_settings_auto_backup">Create project backup before modifying files</string>
+    <string name="ai_settings_require_approval">Require explicit user approval before writing files</string>
+    <string name="ai_settings_save">Save Settings</string>
+    <string name="ai_settings_reset">Reset Defaults</string>
+    <string name="ai_settings_saved">AI Studio settings saved</string>
+    <string name="ai_settings_reset_done">Settings restored to defaults</string>
+</resources>

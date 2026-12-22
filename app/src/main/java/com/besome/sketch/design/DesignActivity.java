@@ -120,6 +120,7 @@ import mod.jbk.util.LogUtil;
 import mod.khaled.logcat.LogReaderActivity;
 import pro.sketchware.R;
 import pro.sketchware.activities.debug.RemoteDebugActivity;
+import pro.sketchware.ai.ui.AiStudioActivity;
 import pro.sketchware.core.debug.RemoteDebugManager;
 import pro.sketchware.core.debug.RemoteDebugSettings;
 import pro.sketchware.core.debug.RemoteDeviceTarget;
@@ -1009,6 +1010,10 @@ public class DesignActivity extends BaseAppCompatActivity implements View.OnClic
         intent.putExtra("sc_id", sc_id);
         intent.putExtra("package_name", q.packageName);
         startActivity(intent);
+    }
+
+    public void toAiStudio() {
+        startActivity(AiStudioActivity.createIntent(this, sc_id, null));
     }
 
     /**

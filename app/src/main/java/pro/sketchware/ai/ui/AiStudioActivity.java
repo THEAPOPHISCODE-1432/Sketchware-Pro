@@ -1,0 +1,148 @@
+package pro.sketchware.ai.ui;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+
+import com.besome.sketch.lib.base.BaseAppCompatActivity;
+import com.google.android.material.tabs.TabLayout;
+
+import pro.sketchware.R;
+import pro.sketchware.ai.model.AiStudioSection;
+import pro.sketchware.databinding.ActivityAiStudioBinding;
+import pro.sketchware.utility.UI;
+
+/**
+ * Main Material 3 host activity for Sketchware Pro AI Studio.
+ */
+public class AiStudioActivity extends BaseAppCompatActivity {
+
+    public static final String EXTRA_SC_ID = "sc_id";
+    public static final String EXTRA_SECTION = "initial_section";
+    private static final String STATE_SECTION = "state_section";
+
+    private ActivityAiStudioBinding binding;
+    @Nullable
+    private String projectId;
+    private AiStudioSection currentSection = AiStudioSection.AI_PROVIDERS;
+    private boolean updatingTabs;
+
+    public static Intent createIntent(@NonNull Context context,
+                                      @Nullable String scId,
+                                      @Nullable AiStudioSection section) {
+        Intent intent = new Intent(context, AiStudioActivity.class);
+        if (scId != null && !scId.trim().isEmpty()) {
+            intent.putExtra(EXTRA_SC_ID, scId.trim());
+        }
+        if (section != null) {
+            intent.putExtra(EXTRA_SECTION, section.getKey());
+        }
+        return intent;
+    }
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        enableEdgeToEdgeNoContrast();
+        super.onCreate(savedInstanceState);
+        binding = ActivityAiStudioBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
+
+        UI.addSystemWindowInsetToPadding(binding.aiToolbar, true, true, true, false);
+        UI.addSystemWindowInsetToPadding(binding.aiTabs, true, false, true, false);
+        UI.addSystemWindowInsetToPadding(binding.aiContentContainer, true, false, true, true, true);
+
+        projectId = getIntent().getStringExtra(EXTRA_SC_ID);
+        if (savedInstanceState != null) {
+            currentSection = AiStudioSection.fromKey(savedInstanceState.getString(STATE_SECTION));
+        } else {
+            String extraSection = getIntent().getStringExtra(EXTRA_SECTION);
+            currentSection = extraSection != null
+                    ? AiStudioSection.fromKey(extraSection)
+                    : AiStudioSection.AI_PROVIDERS;
+        }
+
+        binding.aiToolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+        if (projectId != null && !projectId.trim().isEmpty()) {
+            binding.aiToolbar.setSubtitle(getString(R.string.ai_studio_project_workspace, projectId));
+        } else {
+            binding.aiToolbar.setSubtitle(R.string.ai_studio_global_workspace);
+        }
+
+        setupTabs();
+        selectSection(currentSection, false);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_SECTION, currentSection.getKey());
+    }
+
+    public void navigateToSection(@NonNull AiStudioSection section) {
+        selectSection(section, true);
+    }
+
+    private void setupTabs() {
+        updatingTabs = true;
+        for (AiStudioSection section : AiStudioSection.values()) {
+            TabLayout.Tab tab = binding.aiTabs.newTab()
+                    .setText(section.getTitleRes())
+                    .setIcon(section.getIconRes())
+                    .setTag(section);
+            binding.aiTabs.addTab(tab, section == currentSection);
+        }
+        updatingTabs = false;
+
+        binding.aiTabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                if (updatingTabs) return;
+                Object tag = tab.getTag();
+                if (tag instanceof AiStudioSection section) {
+                    selectSection(section, false);
+                }
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {
+            }
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {
+            }
+        });
+    }
+
+    private void selectSection(@NonNull AiStudioSection section, boolean syncTab) {
+        currentSection = section;
+        if (syncTab) {
+            updatingTabs = true;
+            for (int i = 0; i < binding.aiTabs.getTabCount(); i++) {
+                TabLayout.Tab tab = binding.aiTabs.getTabAt(i);
+                if (tab != null && section.equals(tab.getTag()) && !tab.isSelected()) {
+                    tab.select();
+                    break;
+                }
+            }
+            updatingTabs = false;
+        }
+
+        Fragment fragment = createFragmentForSection(section);
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(binding.aiContentContainer.getId(), fragment, section.getKey())
+                .commit();
+    }
+
+    private Fragment createFragmentForSection(@NonNull AiStudioSection section) {
+        return switch (section) {
+            case AI_PROVIDERS -> new AiProvidersFragment();
+            case SETTINGS -> new AiSettingsFragment();
+            default -> AiPhasePendingFragment.newInstance(section);
+        };
+    }
+}
