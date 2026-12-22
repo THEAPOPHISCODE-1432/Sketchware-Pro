@@ -278,4 +278,37 @@
     <string name="ai_mcp_result_title">MCP Output</string>
     <string name="ai_mcp_delete_confirm">Delete MCP server \"%1$s\"?</string>
     <string name="ai_mcp_enabled">Server enabled for AI tool integration</string>
+
+    <!-- Build Manager UI (Phase 7) -->
+    <string name="ai_build_type_debug">Debug APK</string>
+    <string name="ai_build_type_release">Release APK</string>
+    <string name="ai_build_type_aab">AAB Bundle</string>
+    <string name="ai_build_version_section">App Version Control</string>
+    <string name="ai_build_ver_code_hint">Version Code</string>
+    <string name="ai_build_ver_name_hint">Version Name</string>
+    <string name="ai_build_bump_code">+1 Code</string>
+    <string name="ai_build_save_version">Save Version</string>
+    <string name="ai_build_version_saved">Updated version to %1$s (%2$d)</string>
+    <string name="ai_build_signing_btn">Signing Config</string>
+    <string name="ai_build_signing_title">APK / AAB Release Signing</string>
+    <string name="ai_build_keystore_path_hint">Keystore Path (.jks / .bks)</string>
+    <string name="ai_build_alias_hint">Key Alias</string>
+    <string name="ai_build_store_pw_hint">Keystore Password (blank keeps saved)</string>
+    <string name="ai_build_key_pw_hint">Key Password (blank keeps saved)</string>
+    <string name="ai_build_algo_hint">Signature Algorithm</string>
+    <string name="ai_build_testkey_fallback">Fall back to testkey when custom keystore unavailable</string>
+    <string name="ai_build_clear_signing_pw">Clear saved keystore passwords</string>
+    <string name="ai_build_precheck_btn">Validate</string>
+    <string name="ai_build_start_btn">Build APK / Bundle</string>
+    <string name="ai_build_rebuild_btn">Clean Rebuild</string>
+    <string name="ai_build_cancel_btn">Cancel</string>
+    <string name="ai_build_output_title">Build Output &amp; Installer</string>
+    <string name="ai_build_install_apk">Install APK</string>
+    <string name="ai_build_analyze_error">Analyze Errors with AI</string>
+    <string name="ai_build_logs_title">Live Compilation Logs</string>
+    <string name="ai_build_history_title">Build History</string>
+    <string name="ai_build_history_empty">No recorded builds for this project yet.</string>
+    <string name="ai_build_history_clear">Clear</string>
+    <string name="ai_build_aab_available">AAB Toolchain: Ready (bundletool)</string>
+    <string name="ai_build_aab_unavailable">AAB Toolchain: Unavailable</string>
 </resources>
