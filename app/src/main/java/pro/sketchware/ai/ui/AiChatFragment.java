@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import io.noties.markwon.Markwon;
 import pro.sketchware.R;
 import pro.sketchware.ai.chat.ChatHistoryRepository;
+import pro.sketchware.ai.context.ProjectMemoryStore;
 import pro.sketchware.ai.model.AiGenerationMode;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSection;
@@ -74,7 +75,7 @@ public class AiChatFragment extends Fragment {
     private final OpenAiChatClient chatClient = new OpenAiChatClient();
     private final ProjectSummaryReader.SummarySource summarySource =
             new ProjectSummaryReader.SketchwareSummarySource();
-    private final PromptComposer promptComposer = new PromptComposer(summarySource);
+    private PromptComposer promptComposer;
     private final ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -137,6 +138,7 @@ public class AiChatFragment extends Fragment {
         Context appContext = requireContext().getApplicationContext();
         providerRepository = new AiProviderRepository(appContext);
         historyRepository = new ChatHistoryRepository(appContext);
+        promptComposer = new PromptComposer(summarySource, new ProjectMemoryStore(appContext));
 
         adapter = new ChatMessageAdapter(requireContext(), this::copyMessageToClipboard);
         LinearLayoutManager layoutManager = new LinearLayoutManager(requireContext());

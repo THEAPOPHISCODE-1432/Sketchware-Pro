@@ -141,6 +141,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
     private Fragment createFragmentForSection(@NonNull AiStudioSection section) {
         return switch (section) {
             case AI_CHAT -> AiChatFragment.newInstance(projectId);
+            case PROJECT_EDITOR -> AiProjectEditorFragment.newInstance(projectId);
             case AI_PROVIDERS -> new AiProvidersFragment();
             case SETTINGS -> new AiSettingsFragment();
             default -> AiPhasePendingFragment.newInstance(section);
