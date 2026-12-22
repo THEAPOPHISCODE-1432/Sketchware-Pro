@@ -24,6 +24,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
     public static final String EXTRA_SC_ID = "sc_id";
     public static final String EXTRA_SECTION = "initial_section";
     private static final String STATE_SECTION = "state_section";
+    private static final String STATE_PROJECT_ID = "state_project_id";
 
     private ActivityAiStudioBinding binding;
     @Nullable
@@ -55,10 +56,11 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         UI.addSystemWindowInsetToPadding(binding.aiTabs, true, false, true, false);
         UI.addSystemWindowInsetToPadding(binding.aiContentContainer, true, false, true, true, true);
 
-        projectId = getIntent().getStringExtra(EXTRA_SC_ID);
         if (savedInstanceState != null) {
+            projectId = savedInstanceState.getString(STATE_PROJECT_ID, getIntent().getStringExtra(EXTRA_SC_ID));
             currentSection = AiStudioSection.fromKey(savedInstanceState.getString(STATE_SECTION));
         } else {
+            projectId = getIntent().getStringExtra(EXTRA_SC_ID);
             String extraSection = getIntent().getStringExtra(EXTRA_SECTION);
             currentSection = extraSection != null
                     ? AiStudioSection.fromKey(extraSection)
@@ -66,11 +68,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         }
 
         binding.aiToolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-        if (projectId != null && !projectId.trim().isEmpty()) {
-            binding.aiToolbar.setSubtitle(getString(R.string.ai_studio_project_workspace, projectId));
-        } else {
-            binding.aiToolbar.setSubtitle(R.string.ai_studio_global_workspace);
-        }
+        updateToolbarSubtitle();
 
         setupTabs();
         selectSection(currentSection, false);
@@ -80,10 +78,28 @@ public class AiStudioActivity extends BaseAppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putString(STATE_SECTION, currentSection.getKey());
+        if (projectId != null) {
+            outState.putString(STATE_PROJECT_ID, projectId);
+        }
     }
 
     public void navigateToSection(@NonNull AiStudioSection section) {
         selectSection(section, true);
+    }
+
+    public void switchProjectAndNavigate(@NonNull String newProjectId,
+                                         @NonNull AiStudioSection section) {
+        this.projectId = newProjectId.trim();
+        updateToolbarSubtitle();
+        selectSection(section, true);
+    }
+
+    private void updateToolbarSubtitle() {
+        if (projectId != null && !projectId.trim().isEmpty()) {
+            binding.aiToolbar.setSubtitle(getString(R.string.ai_studio_project_workspace, projectId));
+        } else {
+            binding.aiToolbar.setSubtitle(R.string.ai_studio_global_workspace);
+        }
     }
 
     private void setupTabs() {
@@ -141,7 +157,10 @@ public class AiStudioActivity extends BaseAppCompatActivity {
     private Fragment createFragmentForSection(@NonNull AiStudioSection section) {
         return switch (section) {
             case AI_CHAT -> AiChatFragment.newInstance(projectId);
+            case APP_BUILDER -> AiAppBuilderFragment.newInstance(projectId);
+            case UI_DESIGNER -> AiUiDesignerFragment.newInstance(projectId);
             case PROJECT_EDITOR -> AiProjectEditorFragment.newInstance(projectId);
+            case CODE_ASSISTANT -> AiCodeAssistantFragment.newInstance(projectId);
             case AI_PROVIDERS -> new AiProvidersFragment();
             case SETTINGS -> new AiSettingsFragment();
             default -> AiPhasePendingFragment.newInstance(section);

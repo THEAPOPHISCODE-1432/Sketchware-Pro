@@ -61,7 +61,7 @@ public enum AiStudioSection {
     }
 
     public boolean isImplementedNow() {
-        return targetPhase <= 4;
+        return targetPhase <= 5;
     }
 
     public static AiStudioSection fromKey(String key) {

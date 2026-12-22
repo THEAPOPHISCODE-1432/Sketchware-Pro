@@ -200,4 +200,46 @@
     <string name="ai_editor_scan_status">%1$s · %2$d files · %3$d activities · %4$d layouts</string>
     <string name="ai_editor_scan_excluded_suffix"> · %1$d secret(s) excluded</string>
     <string name="ai_editor_plan_counts">%1$d Pending · %2$d Approved · %3$d Rejected</string>
+
+    <!-- App Builder UI (Phase 5) -->
+    <string name="ai_builder_target_new">New Project</string>
+    <string name="ai_builder_target_existing">Existing Project</string>
+    <string name="ai_builder_app_name_hint">Application Name</string>
+    <string name="ai_builder_package_hint">Package Name (e.g. com.example.myapp)</string>
+    <string name="ai_builder_min_sdk_hint">minSdk</string>
+    <string name="ai_builder_target_sdk_hint">targetSdk</string>
+    <string name="ai_builder_daynight">Support Dark &amp; Light M3 Theme</string>
+    <string name="ai_builder_viewbinding">Enable ViewBinding</string>
+    <string name="ai_builder_stack_label">Features &amp; Architecture</string>
+    <string name="ai_builder_prompt_hint">Describe the complete Android app you want to build (screens, navigation, data, network, auth, UI)...</string>
+    <string name="ai_builder_generate">Generate Complete App</string>
+    <string name="ai_builder_stop">Stop Generation</string>
+    <string name="ai_builder_review_btn">Review %1$d Files &amp; Apply</string>
+    <string name="ai_builder_plan_ready">App Blueprint Ready: %1$d files generated</string>
+    <string name="ai_builder_created_project">Created Sketchware project #%1$s and applied %2$d files</string>
+    <string name="ai_builder_pick_existing_prompt">Select an Existing Project</string>
+
+    <!-- UI Designer UI (Phase 5) -->
+    <string name="ai_designer_mode_create">Create UI</string>
+    <string name="ai_designer_mode_redesign">Redesign Screen</string>
+    <string name="ai_designer_layout_path_hint">Layout Path (e.g. files/resource/layout/main.xml)</string>
+    <string name="ai_designer_pick_layout">Pick Layout</string>
+    <string name="ai_designer_seed_color_hint">Brand Seed Color (#RRGGBB)</string>
+    <string name="ai_designer_theme_polarity">Theme: %1$s</string>
+    <string name="ai_designer_glass_gradients">Include gradients, rounded cards &amp; glassmorphic surfaces</string>
+    <string name="ai_designer_prompt_hint">Describe layout structure, cards, navigation, typography, gradients, and interactions...</string>
+    <string name="ai_designer_generate">Generate / Redesign UI</string>
+    <string name="ai_designer_preview_title">Layout &amp; Palette Preview</string>
+    <string name="ai_designer_launch_sketch_preview">Open Native Preview</string>
+    <string name="ai_designer_no_project_for_preview">Select a Sketchware project to launch native LayoutPreviewActivity.</string>
+    <string name="ai_designer_palette_label">Color Palette Tokens</string>
+    <string name="ai_designer_tree_label">Parsed View Hierarchy</string>
+
+    <!-- Code Assistant UI (Phase 5) -->
+    <string name="ai_code_context_file_none">Context File: Auto Workspace Overview</string>
+    <string name="ai_code_context_file_set">Context File: %1$s</string>
+    <string name="ai_code_attach_compile_log">Attach last compile log</string>
+    <string name="ai_code_prompt_hint">Describe the Java class, XML layout, database, API client, fix, or code question...</string>
+    <string name="ai_code_generate">Run Code Assistant</string>
+    <string name="ai_code_output_title">Assistant Output</string>
 </resources>
