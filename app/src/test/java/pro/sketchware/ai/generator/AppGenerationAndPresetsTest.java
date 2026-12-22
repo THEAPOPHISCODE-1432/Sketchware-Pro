@@ -54,10 +54,12 @@ public class AppGenerationAndPresetsTest {
     @Test
     public void codeGenerationPresets_coversDedicatedAssistantModes() {
         List<CodeGenerationPresets.Preset> presets = CodeGenerationPresets.getAssistantPresets();
-        assertEquals(7, presets.size());
+        assertEquals(8, presets.size());
         assertEquals(AiGenerationMode.GENERATE_JAVA, CodeGenerationPresets.forMode(AiGenerationMode.GENERATE_JAVA).mode);
         assertEquals(AiGenerationMode.GENERATE_DATABASE, CodeGenerationPresets.forMode(AiGenerationMode.GENERATE_DATABASE).mode);
+        assertEquals(AiGenerationMode.ADD_FEATURE, CodeGenerationPresets.forMode(AiGenerationMode.ADD_FEATURE).mode);
         assertFalse(CodeGenerationPresets.forMode(AiGenerationMode.EXPLAIN_CODE).requestsStructuredFiles);
         assertTrue(CodeGenerationPresets.forMode(AiGenerationMode.GENERATE_API).requestsStructuredFiles);
+        assertTrue(CodeGenerationPresets.forMode(AiGenerationMode.ADD_FEATURE).requestsStructuredFiles);
     }
 }

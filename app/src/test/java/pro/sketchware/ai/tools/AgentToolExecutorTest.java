@@ -121,6 +121,7 @@ public class AgentToolExecutorTest {
                     .addHeader("Content-Type", "application/json")
                     .body("{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"MaterialCardView docs\"}]}}")
                     .build());
+            server.enqueue(new MockResponse.Builder().code(204).build());
             server.start();
 
             McpServerRepository repo = new McpServerRepository(new MapStorage(), new MapSecrets());
