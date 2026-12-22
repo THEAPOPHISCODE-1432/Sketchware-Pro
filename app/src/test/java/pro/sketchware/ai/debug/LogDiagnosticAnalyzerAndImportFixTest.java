@@ -83,7 +83,7 @@ public class LogDiagnosticAnalyzerAndImportFixTest {
         ChangePlanEngine engine = new ChangePlanEngine(new ProjectContextScanner(), new ProjectBackupManager());
         ChangePlan plan = engine.buildPlanFromSpecs(ws, "Fix imports", "Add imports", report.getQuickFixSpecs());
         plan = engine.setAllApproval(plan, FileChangeProposal.ApprovalState.APPROVED);
-        ChangePlanEngine.ApplyResult applied = engine.applyApprovedPlanWithBackup(ws, plan, true, null);
+        ChangePlanEngine.ApplyResult applied = engine.applyApprovedPlan(ws, plan, true, null);
 
         assertEquals(1, applied.appliedFiles.size());
         assertNotNull(applied.backupRecord);
