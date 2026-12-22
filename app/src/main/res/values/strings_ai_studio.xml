@@ -311,4 +311,15 @@
     <string name="ai_build_history_clear">Clear</string>
     <string name="ai_build_aab_available">AAB Toolchain: Ready (bundletool)</string>
     <string name="ai_build_aab_unavailable">AAB Toolchain: Unavailable</string>
+
+    <!-- Debugger, Crash Explainer & Auto-Fix Verification UI (Phase 8) -->
+    <string name="ai_debug_panel_title">Debugger &amp; Crash Analyzer</string>
+    <string name="ai_debug_load_compile_log">Load Compile Log</string>
+    <string name="ai_debug_run_analysis">Analyze Errors</string>
+    <string name="ai_debug_log_hint">Paste compiler log, Logcat stack trace, or DebugActivity crash dump (or tap Load Compile Log)...</string>
+    <string name="ai_debug_quick_fix_btn">Review Quick Import Fix (%1$d)</string>
+    <string name="ai_debug_verify_title">Fix Verification</string>
+    <string name="ai_debug_verify_static">Static Check</string>
+    <string name="ai_debug_verify_rebuild">Rebuild APK &amp; Verify</string>
+    <string name="ai_debug_no_log_or_errors">No compile log saved yet and no static project errors detected.</string>
 </resources>

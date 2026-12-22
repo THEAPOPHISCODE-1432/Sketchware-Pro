@@ -29,7 +29,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import io.noties.markwon.Markwon;
 import mod.jbk.diagnostic.CompileErrorSaver;
 import pro.sketchware.R;
+import pro.sketchware.ai.build.BuildHistoryRepository;
+import pro.sketchware.ai.build.HeadlessBuildRunner;
+import pro.sketchware.ai.build.SigningConfigRepository;
 import pro.sketchware.ai.context.ProjectMemoryStore;
+import pro.sketchware.ai.debug.DebugFixPromptBuilder;
+import pro.sketchware.ai.debug.FixVerificationEngine;
+import pro.sketchware.ai.debug.LogDiagnosticAnalyzer;
 import pro.sketchware.ai.feature.FeatureCompatibilityAnalyzer;
 import pro.sketchware.ai.feature.FeatureTemplateRegistry;
 import pro.sketchware.ai.generator.AppGenerationParser;
@@ -37,8 +43,12 @@ import pro.sketchware.ai.generator.CodeGenerationPresets;
 import pro.sketchware.ai.model.AiGenerationMode;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSettings;
+import pro.sketchware.ai.model.BuildRecord;
+import pro.sketchware.ai.model.BuildType;
 import pro.sketchware.ai.model.ChangePlan;
 import pro.sketchware.ai.model.ChatMessage;
+import pro.sketchware.ai.model.DiagnosticReport;
+import pro.sketchware.ai.model.FixVerificationState;
 import pro.sketchware.ai.model.ProjectContextSnapshot;
 import pro.sketchware.ai.model.ProjectFileEntry;
 import pro.sketchware.ai.network.AiChatHandle;
@@ -55,6 +65,7 @@ import pro.sketchware.ai.prompt.PromptComposer;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.databinding.FragmentAiCodeAssistantBinding;
 import pro.sketchware.utility.SketchwareUtil;
+import pro.sketchware.utility.ThemeUtils;
 
 /**
  * Multi-mode Code Assistant supporting Java, XML, SQLite/Database, OkHttp/API generation,
@@ -63,6 +74,8 @@ import pro.sketchware.utility.SketchwareUtil;
 public class AiCodeAssistantFragment extends Fragment implements ChangePlanReviewBottomSheet.Host {
 
     private static final String ARG_PROJECT_ID = "project_id";
+    private static final String ARG_INITIAL_MODE = "initial_mode";
+    private static final String ARG_PREFILLED_LOG = "prefilled_log";
     private static final String STATE_PROJECT_ID = "state_project_id";
     private static final String STATE_MODE = "state_mode";
     private static final String STATE_CONTEXT_FILE = "state_context_file";
@@ -77,30 +90,52 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
     private FeatureTemplateRegistry.FeatureSpec selectedFeature = FeatureTemplateRegistry.getFeatures().get(0);
     @Nullable
     private ChangePlan currentPlan;
+    @Nullable
+    private DiagnosticReport latestDiagnosticReport;
     private String latestOutputMarkdown = "";
 
     private AiProviderRepository providerRepository;
     private ProjectMemoryStore memoryStore;
+    private BuildHistoryRepository buildHistoryRepository;
+    private SigningConfigRepository signingRepository;
     private PromptComposer promptComposer;
     private Markwon markwon;
     private final ProjectContextScanner scanner = new ProjectContextScanner();
     private final ChangePlanEngine changePlanEngine =
             new ChangePlanEngine(scanner, new ProjectBackupManager());
+    private final LogDiagnosticAnalyzer diagnosticAnalyzer = new LogDiagnosticAnalyzer();
+    private final FixVerificationEngine verificationEngine = new FixVerificationEngine();
+    private final HeadlessBuildRunner buildRunner = new HeadlessBuildRunner();
     private final OpenAiChatClient chatClient = new OpenAiChatClient();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private boolean running = false;
+    private boolean verifyBuildRunning = false;
     private long activeSeq = 0L;
     @Nullable
     private AiChatHandle activeHandle;
+    @Nullable
+    private HeadlessBuildRunner.BuildExecutionHandle verifyBuildHandle;
     private AtomicBoolean activeCancelFlag;
 
     public static AiCodeAssistantFragment newInstance(@Nullable String projectId) {
+        return newInstance(projectId, null, null);
+    }
+
+    public static AiCodeAssistantFragment newInstance(@Nullable String projectId,
+                                                      @Nullable AiGenerationMode initialMode,
+                                                      @Nullable String prefilledDebugLog) {
         AiCodeAssistantFragment fragment = new AiCodeAssistantFragment();
         Bundle args = new Bundle();
         if (projectId != null && !projectId.trim().isEmpty()) {
             args.putString(ARG_PROJECT_ID, projectId.trim());
+        }
+        if (initialMode != null) {
+            args.putString(ARG_INITIAL_MODE, initialMode.name());
+        }
+        if (prefilledDebugLog != null && !prefilledDebugLog.trim().isEmpty()) {
+            args.putString(ARG_PREFILLED_LOG, prefilledDebugLog);
         }
         fragment.setArguments(args);
         return fragment;
@@ -121,11 +156,14 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         Context appContext = requireContext().getApplicationContext();
         providerRepository = new AiProviderRepository(appContext);
         memoryStore = new ProjectMemoryStore(appContext);
+        buildHistoryRepository = new BuildHistoryRepository(appContext);
+        signingRepository = new SigningConfigRepository(appContext);
         promptComposer = new PromptComposer(new ProjectSummaryReader.SketchwareSummarySource(), memoryStore);
         markwon = Markwon.create(appContext);
 
         Bundle args = getArguments();
         activeProjectId = args != null ? args.getString(ARG_PROJECT_ID) : null;
+        String prefilledLog = null;
         if (savedInstanceState != null) {
             activeProjectId = savedInstanceState.getString(STATE_PROJECT_ID, activeProjectId);
             contextFileRelPath = savedInstanceState.getString(STATE_CONTEXT_FILE);
@@ -136,6 +174,15 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                 } catch (IllegalArgumentException ignored) {
                 }
             }
+        } else if (args != null) {
+            String initialModeName = args.getString(ARG_INITIAL_MODE);
+            if (initialModeName != null) {
+                try {
+                    activeMode = AiGenerationMode.valueOf(initialModeName);
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+            prefilledLog = args.getString(ARG_PREFILLED_LOG);
         }
 
         populateModeChips();
@@ -144,6 +191,12 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         refreshContextChips();
         updateModeGuidance();
         refreshFeatureCompatibilityAudit();
+        if (prefilledLog != null && !prefilledLog.trim().isEmpty()) {
+            binding.inputDebugLog.setText(prefilledLog);
+            runLocalDiagnostics(false);
+        } else if (activeMode == AiGenerationMode.FIX_ERRORS && activeProjectId != null) {
+            loadCompileLogAndAnalyze(false);
+        }
     }
 
     @Override
@@ -167,6 +220,9 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
     @Override
     public void onDestroy() {
         cancelTask();
+        if (verifyBuildHandle != null) {
+            verifyBuildHandle.cancel();
+        }
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -217,6 +273,9 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                     currentPlan = null;
                     refreshContextChips();
                     refreshFeatureCompatibilityAudit();
+                    if (activeMode == AiGenerationMode.FIX_ERRORS) {
+                        loadCompileLogAndAnalyze(false);
+                    }
                 }));
 
         binding.chipCodeContextFile.setOnClickListener(v -> pickContextFile());
@@ -228,8 +287,19 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                 activeMode = preset.mode;
                 updateModeGuidance();
                 refreshFeatureCompatibilityAudit();
+                if (activeMode == AiGenerationMode.FIX_ERRORS && activeProjectId != null
+                        && (binding.inputDebugLog.getText() == null
+                        || binding.inputDebugLog.getText().toString().trim().isEmpty())) {
+                    loadCompileLogAndAnalyze(false);
+                }
             }
         });
+
+        binding.btnDebugLoadCompileLog.setOnClickListener(v -> loadCompileLogAndAnalyze(true));
+        binding.btnDebugRunAnalysis.setOnClickListener(v -> runLocalDiagnostics(true));
+        binding.btnDebugQuickFix.setOnClickListener(v -> prepareQuickImportFixPlan());
+        binding.btnVerifyStatic.setOnClickListener(v -> runPostFixStaticVerification());
+        binding.btnVerifyRebuild.setOnClickListener(v -> runPostFixRebuildVerification());
 
         binding.featureChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (checkedIds.isEmpty()) return;
@@ -292,6 +362,8 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         binding.switchIncludeCompileLog.setChecked(activeMode == AiGenerationMode.FIX_ERRORS);
         binding.featurePanel.setVisibility(
                 activeMode == AiGenerationMode.ADD_FEATURE ? View.VISIBLE : View.GONE);
+        binding.debugPanel.setVisibility(
+                activeMode == AiGenerationMode.FIX_ERRORS ? View.VISIBLE : View.GONE);
         if (activeMode == AiGenerationMode.ADD_FEATURE
                 && (binding.inputCodePrompt.getText() == null
                 || binding.inputCodePrompt.getText().toString().trim().isEmpty())) {
@@ -381,7 +453,11 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         setRunning(true);
 
         final String userPrompt = prompt;
+        final AiGenerationMode modeAtDispatch = activeMode;
         final boolean attachCompileLog = binding.switchIncludeCompileLog.isChecked();
+        final String debugLogInput = binding.inputDebugLog.getText() != null
+                ? binding.inputDebugLog.getText().toString().trim() : "";
+        final String contextRelSnapshot = contextFileRelPath;
         final String apiKey = providerRepository.getApiKey(provider.getId());
         final Map<String, String> customHeaders = providerRepository.getCustomHeaders(provider);
         final AiStudioSettings settings = providerRepository.getSettings();
@@ -397,52 +473,64 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                             null,
                             new File(appContext.getCacheDir(), "ai_code_backups"));
 
-            StringBuilder body = new StringBuilder();
-            body.append(preset.modeGuidance).append('\n');
-            if (activeMode == AiGenerationMode.ADD_FEATURE) {
-                body.append("Selected Feature Integration Goal: ").append(selectedFeature.label).append('\n')
-                        .append("Guidance: ").append(selectedFeature.integrationGuidance).append('\n')
-                        .append("Include a single ```json ... ``` blueprint with `summary`, optional `permissions` array, optional non-MainActivity `activities` array, and full `changes` array (`create`/`modify` files under files/java/, files/resource/, Injection/).\n\n");
-            } else if (preset.requestsStructuredFiles) {
-                String hint = contextFileRelPath != null ? contextFileRelPath : preset.focusPathHint;
-                body.append(AiFileEditParser.buildEditPlanInstruction(hint)).append("\n\n");
-            }
-
             List<String> existingPerms = Collections.emptyList();
             List<String> existingActs = Collections.emptyList();
-            if (activeProjectId != null && !activeProjectId.isEmpty()) {
-                ProjectContextSnapshot snap = scanner.scanWorkspace(
-                        ws, new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
-                existingPerms = snap.getPermissions();
-                existingActs = snap.getActivities();
-                body.append(snap.toPromptSummary()).append("\n\n");
+            StringBuilder body = new StringBuilder();
+            if (modeAtDispatch == AiGenerationMode.FIX_ERRORS) {
+                String logForDiag = debugLogInput;
+                if (logForDiag.isEmpty() && activeProjectId != null && !activeProjectId.isEmpty()) {
+                    String savedCompile = new CompileErrorSaver(activeProjectId).getLogsFromFile();
+                    if (savedCompile != null) logForDiag = savedCompile;
+                }
+                ProjectWorkspace activeWs = activeProjectId != null && !activeProjectId.isEmpty() ? ws : null;
+                ProjectContextSnapshot snap = activeWs != null
+                        ? scanner.scanWorkspace(activeWs, new ProjectContextScanner.DefaultSketchwareMetadataAdapter())
+                        : null;
+                if (snap != null) {
+                    existingPerms = snap.getPermissions();
+                    existingActs = snap.getActivities();
+                }
+                DiagnosticReport report = diagnosticAnalyzer.analyze(
+                        "AI Fix & Debug Session", logForDiag, activeWs,
+                        new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
+                body.append(DebugFixPromptBuilder.buildPrompt(
+                        report, attachCompileLog || !debugLogInput.isEmpty() ? logForDiag : null,
+                        activeWs, scanner, snap, userPrompt));
+                appendSelectedContextFile(body, activeWs, contextRelSnapshot);
+            } else {
+                body.append(preset.modeGuidance).append('\n');
+                if (modeAtDispatch == AiGenerationMode.ADD_FEATURE) {
+                    body.append("Selected Feature Integration Goal: ").append(selectedFeature.label).append('\n')
+                            .append("Guidance: ").append(selectedFeature.integrationGuidance).append('\n')
+                            .append("Include a single ```json ... ``` blueprint with `summary`, optional `permissions` array, optional non-MainActivity `activities` array, and full `changes` array (`create`/`modify` files under files/java/, files/resource/, Injection/).\n\n");
+                } else if (preset.requestsStructuredFiles) {
+                    String hint = contextRelSnapshot != null ? contextRelSnapshot : preset.focusPathHint;
+                    body.append(AiFileEditParser.buildEditPlanInstruction(hint)).append("\n\n");
+                }
 
-                if (contextFileRelPath != null) {
-                    try {
-                        String fileSrc = scanner.readFile(ws, contextFileRelPath);
-                        if (fileSrc.length() > 16_000) {
-                            fileSrc = fileSrc.substring(0, 16_000) + "\n// [truncated]";
+                if (activeProjectId != null && !activeProjectId.isEmpty()) {
+                    ProjectContextSnapshot snap = scanner.scanWorkspace(
+                            ws, new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
+                    existingPerms = snap.getPermissions();
+                    existingActs = snap.getActivities();
+                    body.append(snap.toPromptSummary()).append("\n\n");
+                    appendSelectedContextFile(body, ws, contextRelSnapshot);
+
+                    if (attachCompileLog) {
+                        String compileLog = new CompileErrorSaver(activeProjectId).getLogsFromFile();
+                        if (compileLog != null && !compileLog.trim().isEmpty()) {
+                            String trimmedLog = compileLog.length() > MAX_LOG_CHARS
+                                    ? compileLog.substring(compileLog.length() - MAX_LOG_CHARS)
+                                    : compileLog;
+                            body.append("Latest Compile Log:\n```\n").append(trimmedLog).append("\n```\n\n");
                         }
-                        body.append("Selected File (").append(contextFileRelPath).append("):\n```\n")
-                                .append(fileSrc).append("\n```\n\n");
-                    } catch (Exception ignored) {
                     }
                 }
 
-                if (attachCompileLog) {
-                    String compileLog = new CompileErrorSaver(activeProjectId).getLogsFromFile();
-                    if (compileLog != null && !compileLog.trim().isEmpty()) {
-                        String trimmedLog = compileLog.length() > MAX_LOG_CHARS
-                                ? compileLog.substring(compileLog.length() - MAX_LOG_CHARS)
-                                : compileLog;
-                        body.append("Latest Compile Log:\n```\n").append(trimmedLog).append("\n```\n\n");
-                    }
-                }
+                body.append("Task:\n").append(userPrompt);
             }
-
-            body.append("Task:\n").append(userPrompt);
             List<ChatMessage> messages = promptComposer.composeMessages(
-                    settings, activeMode, activeProjectId, List.of(ChatMessage.user(body.toString())));
+                    settings, modeAtDispatch, activeProjectId, List.of(ChatMessage.user(body.toString())));
             if (cancelFlag.get()) return;
 
             AiChatRequest req = new AiChatRequest.Builder()
@@ -455,7 +543,7 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
             final List<String> permsSnap = existingPerms;
             final List<String> actsSnap = existingActs;
             final FeatureTemplateRegistry.FeatureSpec featureSnap = selectedFeature;
-            final AiGenerationMode modeSnap = activeMode;
+            final AiGenerationMode modeSnap = modeAtDispatch;
             try {
                 AiChatHandle handle = chatClient.sendChat(
                         provider, apiKey, customHeaders, req,
@@ -501,6 +589,21 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                 });
             }
         });
+    }
+
+    private void appendSelectedContextFile(@NonNull StringBuilder body,
+                                           @Nullable ProjectWorkspace ws,
+                                           @Nullable String relPath) {
+        if (ws == null || relPath == null || relPath.isEmpty()) return;
+        try {
+            String fileSrc = scanner.readFile(ws, relPath);
+            if (fileSrc.length() > 16_000) {
+                fileSrc = fileSrc.substring(0, 16_000) + "\n// [truncated]";
+            }
+            body.append("Selected Context File (").append(relPath).append("):\n```\n")
+                    .append(fileSrc).append("\n```\n\n");
+        } catch (Exception ignored) {
+        }
     }
 
     private void processAssistantOutput(long seq,
@@ -595,6 +698,208 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         if (binding == null || !isAdded()) return;
         binding.btnCodeReviewApply.setVisibility(View.GONE);
         SketchwareUtil.toast("Applied " + result.appliedFiles.size() + " file(s) to #" + workspace.getProjectId());
+        if (activeMode == AiGenerationMode.FIX_ERRORS) {
+            renderVerificationResult(new FixVerificationState.Result(
+                    FixVerificationState.APPLIED_UNVERIFIED,
+                    FixVerificationState.APPLIED_UNVERIFIED.getDefaultHeadline(),
+                    "Modified files: " + String.join(", ", result.appliedFiles)
+                            + "\nRun Static Check or Rebuild APK to verify this fix actually compiles cleanly.",
+                    null,
+                    null
+            ));
+        }
+    }
+
+    private void loadCompileLogAndAnalyze(boolean toastIfEmpty) {
+        if (activeProjectId == null || activeProjectId.isEmpty()) {
+            if (toastIfEmpty) {
+                SketchwareUtil.toast("Select a Sketchware project to load its compile log");
+            }
+            return;
+        }
+        final String scId = activeProjectId;
+        executor.execute(() -> {
+            String log = new CompileErrorSaver(scId).getLogsFromFile();
+            if (log == null || log.trim().isEmpty()) {
+                List<BuildRecord> history = buildHistoryRepository.listBuilds(scId);
+                for (BuildRecord rec : history) {
+                    if (!rec.getLogSnippet().trim().isEmpty()) {
+                        log = rec.getLogSnippet();
+                        break;
+                    }
+                }
+            }
+            final String resolved = log != null ? log.trim() : "";
+            mainHandler.post(() -> {
+                if (binding == null || !isAdded()) return;
+                if (!resolved.isEmpty()) {
+                    binding.inputDebugLog.setText(resolved);
+                }
+                runLocalDiagnostics(toastIfEmpty);
+            });
+        });
+    }
+
+    private void runLocalDiagnostics(boolean toastIfEmpty) {
+        if (binding == null) return;
+        final String rawLog = binding.inputDebugLog.getText() != null
+                ? binding.inputDebugLog.getText().toString() : "";
+        final String scId = activeProjectId;
+        executor.execute(() -> {
+            ProjectWorkspace ws = scId != null && !scId.isEmpty()
+                    ? ProjectWorkspace.forSketchwareProject(scId) : null;
+            DiagnosticReport report = diagnosticAnalyzer.analyze(
+                    rawLog.trim().isEmpty() ? "Workspace Static Check" : "Compiler & Runtime Analysis",
+                    rawLog,
+                    ws,
+                    new ProjectContextScanner.DefaultSketchwareMetadataAdapter()
+            );
+            latestDiagnosticReport = report;
+            mainHandler.post(() -> {
+                if (binding == null || !isAdded()) return;
+                if (!report.hasFindings()) {
+                    binding.debugFindingsCard.setVisibility(View.GONE);
+                    if (toastIfEmpty) {
+                        SketchwareUtil.toast(getString(R.string.ai_debug_no_log_or_errors));
+                    }
+                    return;
+                }
+                binding.debugFindingsCard.setVisibility(View.VISIBLE);
+                binding.debugFindingsBreakdown.setText(report.formatCategoryBreakdown());
+                binding.debugFindingsDetails.setText(report.formatHumanSummary());
+                int quickCount = report.getQuickFixSpecs().size();
+                if (quickCount > 0) {
+                    binding.btnDebugQuickFix.setVisibility(View.VISIBLE);
+                    binding.btnDebugQuickFix.setText(getString(R.string.ai_debug_quick_fix_btn, quickCount));
+                } else {
+                    binding.btnDebugQuickFix.setVisibility(View.GONE);
+                }
+            });
+        });
+    }
+
+    private void prepareQuickImportFixPlan() {
+        DiagnosticReport report = latestDiagnosticReport;
+        if (report == null || report.getQuickFixSpecs().isEmpty()) return;
+        if (activeProjectId == null || activeProjectId.isEmpty()) {
+            SketchwareUtil.toastError(getString(R.string.ai_editor_select_project));
+            return;
+        }
+        final String scId = activeProjectId;
+        executor.execute(() -> {
+            try {
+                ProjectWorkspace ws = ProjectWorkspace.forSketchwareProject(scId);
+                ChangePlan plan = changePlanEngine.buildPlanFromSpecs(
+                        ws,
+                        "Auto-Fix Missing Java Imports",
+                        "Add resolved Android/Java import statements detected by LogDiagnosticAnalyzer.",
+                        report.getQuickFixSpecs()
+                );
+                mainHandler.post(() -> {
+                    if (!isAdded()) return;
+                    currentPlan = plan;
+                    new ChangePlanReviewBottomSheet().show(getChildFragmentManager(), "debug_quick_fix_review");
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> SketchwareUtil.toastError(
+                        e.getMessage() != null ? e.getMessage() : "Unable to stage quick fix plan"));
+            }
+        });
+    }
+
+    private void runPostFixStaticVerification() {
+        if (activeProjectId == null || activeProjectId.isEmpty() || verifyBuildRunning) {
+            SketchwareUtil.toastError(getString(R.string.ai_editor_select_project));
+            return;
+        }
+        final String scId = activeProjectId;
+        binding.debugVerifyProgress.setVisibility(View.VISIBLE);
+        executor.execute(() -> {
+            FixVerificationState.Result result = verificationEngine.verifyStaticChecks(
+                    ProjectWorkspace.forSketchwareProject(scId),
+                    new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
+            mainHandler.post(() -> {
+                if (binding == null || !isAdded()) return;
+                binding.debugVerifyProgress.setVisibility(View.GONE);
+                renderVerificationResult(result);
+            });
+        });
+    }
+
+    private void runPostFixRebuildVerification() {
+        if (activeProjectId == null || activeProjectId.isEmpty() || verifyBuildRunning) {
+            SketchwareUtil.toastError(getString(R.string.ai_editor_select_project));
+            return;
+        }
+        final String scId = activeProjectId;
+        final Context appCtx = requireContext().getApplicationContext();
+        verifyBuildRunning = true;
+        binding.btnVerifyRebuild.setEnabled(false);
+        binding.btnVerifyStatic.setEnabled(false);
+        binding.debugVerifyProgress.setVisibility(View.VISIBLE);
+        binding.debugVerifyBadge.setText("Rebuilding Debug APK via ProjectBuilder...");
+
+        verifyBuildHandle = buildRunner.startBuild(
+                appCtx,
+                scId,
+                BuildType.DEBUG_APK,
+                false,
+                buildHistoryRepository,
+                signingRepository,
+                new HeadlessBuildRunner.Listener() {
+                    @Override
+                    public void onProgress(int step, int totalSteps, @NonNull String message) {
+                        mainHandler.post(() -> {
+                            if (binding != null && isAdded()) {
+                                binding.debugVerifyDetails.setText("Step " + step + " / " + totalSteps + ": " + message);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onLog(@NonNull String line) {
+                    }
+
+                    @Override
+                    public void onFinished(@NonNull BuildRecord record) {
+                        executor.execute(() -> {
+                            FixVerificationState.Result verified = verificationEngine.evaluateBuildOutcome(
+                                    record,
+                                    ProjectWorkspace.forSketchwareProject(scId),
+                                    new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
+                            mainHandler.post(() -> {
+                                verifyBuildRunning = false;
+                                verifyBuildHandle = null;
+                                if (binding == null || !isAdded()) return;
+                                binding.btnVerifyRebuild.setEnabled(true);
+                                binding.btnVerifyStatic.setEnabled(true);
+                                binding.debugVerifyProgress.setVisibility(View.GONE);
+                                renderVerificationResult(verified);
+                                if (verified.getLatestDiagnostics() != null) {
+                                    latestDiagnosticReport = verified.getLatestDiagnostics();
+                                    if (!record.getLogSnippet().isEmpty()) {
+                                        binding.inputDebugLog.setText(record.getLogSnippet());
+                                    }
+                                    runLocalDiagnostics(false);
+                                }
+                            });
+                        });
+                    }
+                }
+        );
+    }
+
+    private void renderVerificationResult(@NonNull FixVerificationState.Result result) {
+        if (binding == null) return;
+        binding.debugVerifyCard.setVisibility(View.VISIBLE);
+        binding.debugVerifyBadge.setText(result.getHeadline());
+        binding.debugVerifyDetails.setText(result.getDetails());
+        int colorAttr = switch (result.getState()) {
+            case BUILD_VERIFIED, STATIC_VALIDATED -> R.attr.colorCoolGreen;
+            case VALIDATION_FAILED, BUILD_STILL_FAILING -> R.attr.colorError;
+            default -> R.attr.colorPrimary;
+        };
+        binding.debugVerifyBadge.setTextColor(ThemeUtils.getColor(binding.debugVerifyBadge, colorAttr));
     }
 
     private void setRunning(boolean busy) {

@@ -12,6 +12,7 @@ import com.besome.sketch.lib.base.BaseAppCompatActivity;
 import com.google.android.material.tabs.TabLayout;
 
 import pro.sketchware.R;
+import pro.sketchware.ai.model.AiGenerationMode;
 import pro.sketchware.ai.model.AiStudioSection;
 import pro.sketchware.databinding.ActivityAiStudioBinding;
 import pro.sketchware.utility.UI;
@@ -29,6 +30,10 @@ public class AiStudioActivity extends BaseAppCompatActivity {
     private ActivityAiStudioBinding binding;
     @Nullable
     private String projectId;
+    @Nullable
+    private AiGenerationMode pendingCodeMode;
+    @Nullable
+    private String pendingDebugLog;
     private AiStudioSection currentSection = AiStudioSection.AI_PROVIDERS;
     private boolean updatingTabs;
 
@@ -92,6 +97,15 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         this.projectId = newProjectId.trim();
         updateToolbarSubtitle();
         selectSection(section, true);
+    }
+
+    public void openDebuggerForProject(@NonNull String newProjectId,
+                                       @Nullable String prefilledDebugLog) {
+        this.projectId = newProjectId.trim();
+        this.pendingCodeMode = AiGenerationMode.FIX_ERRORS;
+        this.pendingDebugLog = prefilledDebugLog;
+        updateToolbarSubtitle();
+        selectSection(AiStudioSection.CODE_ASSISTANT, true);
     }
 
     private void updateToolbarSubtitle() {
@@ -160,7 +174,13 @@ public class AiStudioActivity extends BaseAppCompatActivity {
             case APP_BUILDER -> AiAppBuilderFragment.newInstance(projectId);
             case UI_DESIGNER -> AiUiDesignerFragment.newInstance(projectId);
             case PROJECT_EDITOR -> AiProjectEditorFragment.newInstance(projectId);
-            case CODE_ASSISTANT -> AiCodeAssistantFragment.newInstance(projectId);
+            case CODE_ASSISTANT -> {
+                AiGenerationMode mode = pendingCodeMode;
+                String dbgLog = pendingDebugLog;
+                pendingCodeMode = null;
+                pendingDebugLog = null;
+                yield AiCodeAssistantFragment.newInstance(projectId, mode, dbgLog);
+            }
             case BUILD_MANAGER -> AiBuildManagerFragment.newInstance(projectId);
             case MCP_SERVERS -> new AiMcpServersFragment();
             case AI_PROVIDERS -> new AiProvidersFragment();

@@ -13,11 +13,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import mod.jbk.diagnostic.CompileErrorSaver;
+import pro.sketchware.ai.build.PreBuildValidator;
+import pro.sketchware.ai.debug.LogDiagnosticAnalyzer;
 import pro.sketchware.ai.mcp.McpConnectionManager;
 import pro.sketchware.ai.model.AiToolDefinition;
 import pro.sketchware.ai.model.CodeSearchMatch;
+import pro.sketchware.ai.model.DiagnosticFinding;
+import pro.sketchware.ai.model.DiagnosticReport;
 import pro.sketchware.ai.model.McpToolExecutionResult;
 import pro.sketchware.ai.model.McpToolInfo;
+import pro.sketchware.ai.model.PreBuildReport;
 import pro.sketchware.ai.model.ProjectContextSnapshot;
 import pro.sketchware.ai.model.ProjectFileCategory;
 import pro.sketchware.ai.model.ProjectFileEntry;
@@ -51,8 +57,16 @@ public final class AgentToolExecutor {
         }
     }
 
+    public interface CompileLogSource {
+        @Nullable
+        String readCompileLog(@NonNull String projectId);
+    }
+
     private final ProjectContextScanner scanner;
     private final McpConnectionManager mcpManager;
+    private final PreBuildValidator preBuildValidator;
+    private final LogDiagnosticAnalyzer diagnosticAnalyzer;
+    private final CompileLogSource compileLogSource;
 
     public AgentToolExecutor() {
         this(new ProjectContextScanner(), McpConnectionManager.getInstance());
@@ -60,8 +74,21 @@ public final class AgentToolExecutor {
 
     public AgentToolExecutor(@NonNull ProjectContextScanner scanner,
                              @NonNull McpConnectionManager mcpManager) {
+        this(scanner, mcpManager, new PreBuildValidator(scanner),
+                new LogDiagnosticAnalyzer(scanner, new PreBuildValidator(scanner)),
+                projectId -> new CompileErrorSaver(projectId).getLogsFromFile());
+    }
+
+    public AgentToolExecutor(@NonNull ProjectContextScanner scanner,
+                             @NonNull McpConnectionManager mcpManager,
+                             @NonNull PreBuildValidator preBuildValidator,
+                             @NonNull LogDiagnosticAnalyzer diagnosticAnalyzer,
+                             @NonNull CompileLogSource compileLogSource) {
         this.scanner = scanner;
         this.mcpManager = mcpManager;
+        this.preBuildValidator = preBuildValidator;
+        this.diagnosticAnalyzer = diagnosticAnalyzer;
+        this.compileLogSource = compileLogSource;
     }
 
     @NonNull
@@ -91,6 +118,16 @@ public final class AgentToolExecutor {
                 "inspect_project_dependencies",
                 "Read project SDK versions, permissions, imports, and configured local libraries.",
                 "{\"type\":\"object\",\"properties\":{}}"
+        ));
+        registerBuiltin(tools, new AiToolDefinition(
+                "validate_project",
+                "Run static pre-build validation on metadata, SDK levels, permissions, XML resources, Java syntax, and JSON configs.",
+                "{\"type\":\"object\",\"properties\":{}}"
+        ));
+        registerBuiltin(tools, new AiToolDefinition(
+                "inspect_compile_diagnostics",
+                "Analyze latest Sketchware compile errors, runtime traces, and static manifest/resource checks into structured diagnostics.",
+                "{\"type\":\"object\",\"properties\":{\"rawLog\":{\"type\":\"string\"}}}"
         ));
 
         if (includeConnectedMcpTools) {
@@ -158,6 +195,8 @@ public final class AgentToolExecutor {
             case "search_project_code" -> handleSearchCode(workspace, args);
             case "read_project_symbols" -> handleReadSymbols(workspace);
             case "inspect_project_dependencies" -> handleInspectDeps(workspace, metadataAdapter);
+            case "validate_project" -> handleValidateProject(workspace, metadataAdapter);
+            case "inspect_compile_diagnostics" -> handleInspectDiagnostics(workspace, metadataAdapter, args);
             default -> errorJson("Unsupported tool: " + toolName);
         };
     }
@@ -247,6 +286,58 @@ public final class AgentToolExecutor {
         res.addProperty("permissions", String.join(", ", snap.getPermissions()));
         res.addProperty("libraries", String.join(", ", snap.getLibraries()));
         res.addProperty("activities", String.join(", ", snap.getActivities()));
+        return res.toString();
+    }
+
+    private String handleValidateProject(ProjectWorkspace ws,
+                                         @Nullable ProjectContextScanner.MetadataAdapter meta) {
+        PreBuildReport report = preBuildValidator.validate(ws, meta);
+        JsonObject res = new JsonObject();
+        res.addProperty("passed", report.isPassed());
+        res.addProperty("checkedFilesCount", report.getCheckedFilesCount());
+        JsonArray errs = new JsonArray();
+        for (String e : report.getErrors()) errs.add(e);
+        JsonArray warns = new JsonArray();
+        for (String w : report.getWarnings()) warns.add(w);
+        res.add("errors", errs);
+        res.add("warnings", warns);
+        return res.toString();
+    }
+
+    private String handleInspectDiagnostics(ProjectWorkspace ws,
+                                            @Nullable ProjectContextScanner.MetadataAdapter meta,
+                                            JsonObject args) {
+        String rawLog = optString(args, "rawLog");
+        String sourceLabel = "Pasted / Tool Diagnostic Log";
+        if (rawLog.isEmpty()) {
+            String saved = compileLogSource.readCompileLog(ws.getProjectId());
+            rawLog = saved != null ? saved : "";
+            sourceLabel = rawLog.isEmpty() ? "Static Workspace Check" : "Last Compile Log";
+        }
+        DiagnosticReport report = diagnosticAnalyzer.analyze(sourceLabel, rawLog, ws, meta);
+        JsonObject res = new JsonObject();
+        res.addProperty("sourceLabel", report.getSourceLabel());
+        res.addProperty("hasErrors", report.hasErrors());
+        res.addProperty("errorCount", report.getErrorCount());
+        res.addProperty("warningCount", report.getWarningCount());
+        res.addProperty("quickFixCount", report.getQuickFixSpecs().size());
+        res.addProperty("breakdown", report.formatCategoryBreakdown());
+
+        JsonArray findingsArr = new JsonArray();
+        for (DiagnosticFinding f : report.getFindings()) {
+            JsonObject fObj = new JsonObject();
+            fObj.addProperty("category", f.getCategory().name());
+            fObj.addProperty("severity", f.getSeverity().name());
+            fObj.addProperty("title", f.getTitle());
+            if (f.getFilePath() != null) fObj.addProperty("filePath", f.getFilePath());
+            if (f.getLineNumber() > 0) fObj.addProperty("lineNumber", f.getLineNumber());
+            fObj.addProperty("suggestedFix", f.getSuggestedFix());
+            findingsArr.add(fObj);
+        }
+        res.add("findings", findingsArr);
+        JsonArray filesArr = new JsonArray();
+        for (String rf : report.getReferencedFiles()) filesArr.add(rf);
+        res.add("referencedFiles", filesArr);
         return res.toString();
     }
 

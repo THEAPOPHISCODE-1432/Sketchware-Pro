@@ -41,10 +41,12 @@ import pro.sketchware.ai.build.HeadlessBuildRunner;
 import pro.sketchware.ai.build.PreBuildValidator;
 import pro.sketchware.ai.build.ProjectVersionManager;
 import pro.sketchware.ai.build.SigningConfigRepository;
+import pro.sketchware.ai.debug.LogDiagnosticAnalyzer;
 import pro.sketchware.ai.model.AiStudioSection;
 import pro.sketchware.ai.model.BuildRecord;
 import pro.sketchware.ai.model.BuildStatus;
 import pro.sketchware.ai.model.BuildType;
+import pro.sketchware.ai.model.DiagnosticReport;
 import pro.sketchware.ai.model.PreBuildReport;
 import pro.sketchware.ai.model.SigningConfig;
 import pro.sketchware.ai.project.ProjectContextScanner;
@@ -72,6 +74,8 @@ public class AiBuildManagerFragment extends Fragment {
     @Nullable
     private String latestOutputFilePath;
     @Nullable
+    private String latestFailedBuildLog;
+    @Nullable
     private HeadlessBuildRunner.BuildExecutionHandle activeBuildHandle;
     private boolean buildRunning = false;
 
@@ -79,6 +83,7 @@ public class AiBuildManagerFragment extends Fragment {
     private SigningConfigRepository signingRepository;
     private final ProjectVersionManager versionManager = new ProjectVersionManager();
     private final PreBuildValidator preBuildValidator = new PreBuildValidator();
+    private final LogDiagnosticAnalyzer diagnosticAnalyzer = new LogDiagnosticAnalyzer();
     private final HeadlessBuildRunner buildRunner = new HeadlessBuildRunner();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -216,7 +221,7 @@ public class AiBuildManagerFragment extends Fragment {
         });
         binding.btnAnalyzeBuildError.setOnClickListener(v -> {
             if (activeProjectId != null && getActivity() instanceof AiStudioActivity studio) {
-                studio.switchProjectAndNavigate(activeProjectId, AiStudioSection.CODE_ASSISTANT);
+                studio.openDebuggerForProject(activeProjectId, latestFailedBuildLog);
             }
         });
         binding.btnClearBuildHistory.setOnClickListener(v -> {
@@ -419,15 +424,39 @@ public class AiBuildManagerFragment extends Fragment {
         refreshProjectUi();
 
         if (record.getStatus() == BuildStatus.SUCCESS) {
+            latestFailedBuildLog = null;
             latestOutputFilePath = record.getOutputPath();
             showSuccessOutputCard(record.getOutputPath(), record.getSummaryMessage());
             SketchwareUtil.toast(record.getSummaryMessage());
         } else if (record.getStatus() == BuildStatus.FAILED) {
+            latestFailedBuildLog = !record.getLogSnippet().isEmpty()
+                    ? record.getLogSnippet() : record.getSummaryMessage();
             showFailureOutputCard(record.getSummaryMessage());
+            analyzeBuildFailureLocally(record.getProjectId(), latestFailedBuildLog, record.getSummaryMessage());
             SketchwareUtil.toastError("Build failed: " + record.getSummaryMessage());
         } else {
             SketchwareUtil.toast("Build cancelled");
         }
+    }
+
+    private void analyzeBuildFailureLocally(@NonNull String scId,
+                                            @NonNull String logText,
+                                            @NonNull String baseSummary) {
+        executor.execute(() -> {
+            DiagnosticReport report = diagnosticAnalyzer.analyze(
+                    "Build Failure",
+                    logText,
+                    ProjectWorkspace.forSketchwareProject(scId),
+                    new ProjectContextScanner.DefaultSketchwareMetadataAdapter());
+            String summaryText = report.hasFindings()
+                    ? baseSummary + "\n\nDiagnostics: " + report.formatCategoryBreakdown()
+                    : baseSummary;
+            mainHandler.post(() -> {
+                if (binding != null && isAdded()) {
+                    binding.buildOutputPath.setText(summaryText);
+                }
+            });
+        });
     }
 
     private void showSuccessOutputCard(@NonNull String path, @NonNull String subtitle) {
