@@ -136,7 +136,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_set_active"
-                style="?attr/materialButtonTonalButtonStyle"
+                style="?attr/materialButtonTonalStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/ai_providers_set_active"
@@ -174,7 +174,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_edit"
-                style="?attr/materialButtonTextButtonStyle"
+                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
@@ -183,7 +183,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_disconnect"
-                style="?attr/materialButtonTextButtonStyle"
+                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/ai_accounts_disconnect"
