@@ -261,9 +261,11 @@ public final class AiProviderRepository {
         if (config.getName().isEmpty()) {
             throw new IllegalArgumentException("Provider name is required");
         }
-        EndpointValidator.resolveEndpointUrl(config.getBaseUrl(), config.getChatCompletionsPath(), config.isAllowLocalCleartext());
+        String sanitizedChatPath = config.getChatCompletionsPath().replace("{model}", "model");
+        EndpointValidator.resolveEndpointUrl(config.getBaseUrl(), sanitizedChatPath, config.isAllowLocalCleartext());
         if (!config.getModelsPath().isEmpty()) {
-            EndpointValidator.resolveEndpointUrl(config.getBaseUrl(), config.getModelsPath(), config.isAllowLocalCleartext());
+            String sanitizedModelsPath = config.getModelsPath().replace("{model}", "model");
+            EndpointValidator.resolveEndpointUrl(config.getBaseUrl(), sanitizedModelsPath, config.isAllowLocalCleartext());
         }
         if (config.getAuthMethod() == ProviderAuthMethod.OAUTH2_PKCE && !config.getOauthRedirectUri().isEmpty()) {
             if (!OAuthPkceUtil.isValidRedirectUri(config.getOauthRedirectUri())) {

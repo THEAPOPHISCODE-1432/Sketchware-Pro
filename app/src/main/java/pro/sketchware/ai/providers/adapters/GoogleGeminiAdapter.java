@@ -584,7 +584,16 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
     private static String resolveGenerateUrl(AiProviderConfig config, String modelId, boolean stream) {
         String action = stream ? "streamGenerateContent" : "generateContent";
         String path = config.getChatCompletionsPath();
-        if (path.isEmpty() || path.contains("{model}") || path.contains(":generateContent") || path.contains(":streamGenerateContent")) {
+        if (path.isEmpty()) {
+            path = "v1beta/models/" + modelId + ":" + action;
+        } else if (path.contains("{model}")) {
+            path = path.replace("{model}", modelId);
+            if (stream && path.contains(":generateContent")) {
+                path = path.replace(":generateContent", ":streamGenerateContent");
+            } else if (!stream && path.contains(":streamGenerateContent")) {
+                path = path.replace(":streamGenerateContent", ":generateContent");
+            }
+        } else if (path.contains(":generateContent") || path.contains(":streamGenerateContent")) {
             path = "v1beta/models/" + modelId + ":" + action;
         }
         String url = EndpointValidator.resolveEndpointUrl(
