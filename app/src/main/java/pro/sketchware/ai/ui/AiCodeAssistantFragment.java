@@ -575,7 +575,7 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                                             AiCodeAssistantFragment.this, providerManager, provider, sanitizedError,
                                             fallback -> {
                                                 providerManager.setActiveProvider(fallback.getId());
-                                                runAssistant();
+                                                dispatchCodeAssistant();
                                             });
                                 });
                             }

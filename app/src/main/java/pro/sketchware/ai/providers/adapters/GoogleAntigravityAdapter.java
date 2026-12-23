@@ -334,7 +334,7 @@ public final class GoogleAntigravityAdapter implements ProviderAdapter {
         StringBuilder inputBuf = new StringBuilder();
         for (ChatMessage msg : request.getMessages()) {
             if (inputBuf.length() > 0) inputBuf.append("\n\n");
-            inputBuf.append(msg.getRole().getApiRole().toUpperCase(java.util.Locale.ROOT))
+            inputBuf.append(msg.getRole().toApiRole().toUpperCase(java.util.Locale.ROOT))
                     .append(": ")
                     .append(msg.getContent());
         }
