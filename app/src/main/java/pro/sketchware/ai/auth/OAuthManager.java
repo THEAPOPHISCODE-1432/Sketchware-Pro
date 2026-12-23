@@ -573,9 +573,6 @@ public final class OAuthManager {
             return null;
         }
     }
-            return null;
-        }
-    }
 
     public void revokeTokenBestEffort(@NonNull String revokeEndpoint, @NonNull String token) {
         try {
