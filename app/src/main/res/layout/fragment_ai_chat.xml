@@ -50,6 +50,19 @@
                 app:chipIcon="@drawable/ic_mtrl_tune" />
 
             <com.google.android.material.chip.Chip
+                android:id="@+id/chip_effort"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_slash"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/ai_chat_slash_btn" />
+
+            <com.google.android.material.chip.Chip
                 android:id="@+id/chip_tools"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

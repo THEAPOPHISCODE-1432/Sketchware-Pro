@@ -45,6 +45,19 @@ public final class OAuthManager {
     public static final String GITHUB_USER_URL = "https://api.github.com/user";
     public static final String GITHUB_DEFAULT_SCOPES = "read:user";
 
+    public static final String GITLAB_DEFAULT_BASE_URL = "https://gitlab.com";
+    public static final String GITLAB_DEFAULT_SCOPES = "read_user api";
+
+    public static String gitlabAuthorizeUrl(@NonNull String baseUrl) {
+        String clean = baseUrl.trim().isEmpty() ? GITLAB_DEFAULT_BASE_URL : baseUrl.trim();
+        return clean.endsWith("/") ? clean + "oauth/authorize" : clean + "/oauth/authorize";
+    }
+
+    public static String gitlabTokenUrl(@NonNull String baseUrl) {
+        String clean = baseUrl.trim().isEmpty() ? GITLAB_DEFAULT_BASE_URL : baseUrl.trim();
+        return clean.endsWith("/") ? clean + "oauth/token" : clean + "/oauth/token";
+    }
+
     private static final String ACTION_CUSTOM_TABS_SERVICE =
             "android.support.customtabs.action.CustomTabsService";
     private static final String EXTRA_CUSTOM_TABS_SESSION =
@@ -523,6 +536,43 @@ public final class OAuthManager {
                 return handle.isEmpty() ? null : new AccountProfile(handle, !name.isEmpty() ? name : handle);
             }
         } catch (IllegalArgumentException | IOException e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    public AccountProfile fetchGitLabUser(@NonNull String baseOrUserUrl,
+                                          @NonNull String accessToken,
+                                          boolean allowLocalCleartext) {
+        try {
+            String target = baseOrUserUrl.contains("/api/v4/user")
+                    ? baseOrUserUrl
+                    : EndpointValidator.resolveEndpointUrl(
+                    baseOrUserUrl.trim().isEmpty() ? GITLAB_DEFAULT_BASE_URL : baseOrUserUrl,
+                    "api/v4/user", allowLocalCleartext);
+            String validUrl = EndpointValidator.resolveEndpointUrl(target, "", allowLocalCleartext);
+            Request req = new Request.Builder()
+                    .url(validUrl)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "Sketchware-Pro-AI-Studio")
+                    .get()
+                    .build();
+            try (Response resp = httpClient.newCall(req).execute()) {
+                if (!resp.isSuccessful() || resp.body() == null) {
+                    return null;
+                }
+                JsonObject obj = parseJsonObject(resp.body().string());
+                if (obj == null) return null;
+                String username = getJsonString(obj, "username");
+                String name = getJsonString(obj, "name");
+                String handle = !username.isEmpty() ? "@" + username : "";
+                return handle.isEmpty() ? null : new AccountProfile(handle, !name.isEmpty() ? name : handle);
+            }
+        } catch (IllegalArgumentException | IOException e) {
+            return null;
+        }
+    }
             return null;
         }
     }

@@ -23,6 +23,8 @@ public final class AiStudioSettings {
     private final boolean allowProviderFallback;
     private final boolean requireFallbackConfirmation;
     private final java.util.List<String> fallbackProviderIds;
+    private final boolean promptVariablesEnabled;
+    private final java.util.Map<String, String> promptVariables;
 
     private AiStudioSettings(Builder builder) {
         this.activeProviderId = builder.activeProviderId;
@@ -39,6 +41,9 @@ public final class AiStudioSettings {
         this.requireFallbackConfirmation = builder.requireFallbackConfirmation;
         this.fallbackProviderIds = java.util.Collections.unmodifiableList(
                 new java.util.ArrayList<>(builder.fallbackProviderIds));
+        this.promptVariablesEnabled = builder.promptVariablesEnabled;
+        this.promptVariables = java.util.Collections.unmodifiableMap(
+                new java.util.LinkedHashMap<>(builder.promptVariables));
     }
 
     public static AiStudioSettings defaults() {
@@ -100,6 +105,16 @@ public final class AiStudioSettings {
                 : java.util.Collections.emptyList();
     }
 
+    public boolean isPromptVariablesEnabled() {
+        return promptVariablesEnabled;
+    }
+
+    public java.util.Map<String, String> getPromptVariables() {
+        return promptVariables != null
+                ? promptVariables
+                : java.util.Collections.emptyMap();
+    }
+
     public Builder toBuilder() {
         return new Builder(this);
     }
@@ -118,6 +133,8 @@ public final class AiStudioSettings {
         private boolean allowProviderFallback = false;
         private boolean requireFallbackConfirmation = true;
         private java.util.List<String> fallbackProviderIds = new java.util.ArrayList<>();
+        private boolean promptVariablesEnabled = true;
+        private java.util.Map<String, String> promptVariables = new java.util.LinkedHashMap<>();
 
         public Builder() {
         }
@@ -136,6 +153,8 @@ public final class AiStudioSettings {
             this.allowProviderFallback = source.allowProviderFallback;
             this.requireFallbackConfirmation = source.requireFallbackConfirmation;
             this.fallbackProviderIds = new java.util.ArrayList<>(source.getFallbackProviderIds());
+            this.promptVariablesEnabled = source.promptVariablesEnabled;
+            this.promptVariables = new java.util.LinkedHashMap<>(source.getPromptVariables());
         }
 
         public Builder activeProviderId(String activeProviderId) {
@@ -202,6 +221,18 @@ public final class AiStudioSettings {
             this.fallbackProviderIds = fallbackProviderIds != null
                     ? new java.util.ArrayList<>(fallbackProviderIds)
                     : new java.util.ArrayList<>();
+            return this;
+        }
+
+        public Builder promptVariablesEnabled(boolean promptVariablesEnabled) {
+            this.promptVariablesEnabled = promptVariablesEnabled;
+            return this;
+        }
+
+        public Builder promptVariables(java.util.Map<String, String> promptVariables) {
+            this.promptVariables = promptVariables != null
+                    ? new java.util.LinkedHashMap<>(promptVariables)
+                    : new java.util.LinkedHashMap<>();
             return this;
         }
 

@@ -290,6 +290,7 @@ public final class AIProviderManager {
     public void disconnectAccount(@NonNull String providerId, boolean removeProviderEntry) {
         streamingManager.cancel(providerId);
         modelRegistry.clearCache(providerId);
+        SessionUsageTracker.getInstance().clear(providerId);
         authenticationManager.disconnectAccount(providerId, removeProviderEntry);
     }
 

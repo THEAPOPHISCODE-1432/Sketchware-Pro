@@ -33,6 +33,7 @@ import pro.sketchware.ai.model.ChatMessage;
 import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.model.ProviderModelInfo;
 import pro.sketchware.ai.model.ProviderType;
+import pro.sketchware.ai.model.ReasoningEffort;
 import pro.sketchware.ai.model.ToolCallRequest;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
@@ -40,6 +41,7 @@ import pro.sketchware.ai.network.AiChatRequest;
 import pro.sketchware.ai.network.AiHttpHeaders;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.ai.providers.ErrorHandler;
+import pro.sketchware.ai.providers.ModelCapabilityInspector;
 import pro.sketchware.ai.providers.ProviderAdapter;
 import pro.sketchware.ai.providers.ProviderConnectionTester;
 import pro.sketchware.ai.providers.ProviderMetadata;
@@ -139,18 +141,33 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
                                                        @Nullable String credential,
                                                        @Nullable Map<String, String> customHeaders,
                                                        @NonNull OkHttpClient httpClient) {
-        ProviderConnectionTester.ConnectionResult res = testConnection(config, credential, customHeaders, httpClient);
-        if (!res.isSuccess() || res.getDiscoveredModels().isEmpty()) {
-            return Collections.emptyList();
+        if (isOpenAiCompatEndpoint(config)) {
+            return new OpenAiProviderAdapter(ProviderType.GOOGLE_GEMINI)
+                    .listSupportedModels(config, credential, customHeaders, httpClient);
         }
-        List<ProviderModelInfo> list = new ArrayList<>();
-        for (String id : res.getDiscoveredModels()) {
-            list.add(new ProviderModelInfo(
-                    id, id, ProviderType.GOOGLE_GEMINI, true, true, true, 1_000_000,
-                    "Discovered from Google Gemini API"
-            ));
+        try {
+            AiProviderRepository.validateProvider(config, customHeaders);
+            String modelsPath = config.getModelsPath().isEmpty() ? "v1beta/models" : config.getModelsPath();
+            String url = EndpointValidator.resolveEndpointUrl(
+                    config.getBaseUrl(), modelsPath, config.isAllowLocalCleartext());
+            Request req = applyGoogleAuth(
+                    new Request.Builder().url(url).header("Accept", "application/json").get(),
+                    config, credential, customHeaders).build();
+            OkHttpClient client = httpClient.newBuilder()
+                    .connectTimeout(config.getTimeoutSeconds(), TimeUnit.SECONDS)
+                    .readTimeout(config.getTimeoutSeconds(), TimeUnit.SECONDS)
+                    .build();
+            try (Response resp = client.newCall(req).execute()) {
+                String body = resp.body() != null ? resp.body().string() : "";
+                if (resp.isSuccessful()) {
+                    List<ProviderModelInfo> parsed = ModelCapabilityInspector.inspectModels(
+                            body, ProviderType.GOOGLE_GEMINI);
+                    if (!parsed.isEmpty()) return parsed;
+                }
+            }
+        } catch (RuntimeException | IOException ignored) {
         }
-        return list;
+        return Collections.emptyList();
     }
 
     @Override
@@ -197,7 +214,10 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
                     : config.getMaxTokens();
 
             String endpointUrl = resolveGenerateUrl(config, modelId, stream);
-            JsonObject payload = buildGenerateContentPayload(request, temperature, maxTokens);
+            ReasoningEffort effort = request.getReasoningEffortOverride() != null
+                    ? request.getReasoningEffortOverride()
+                    : config.getReasoningEffort();
+            JsonObject payload = buildGenerateContentPayload(request, temperature, maxTokens, effort);
 
             Request.Builder reqBuilder = applyGoogleAuth(
                     new Request.Builder().url(endpointUrl)
@@ -438,6 +458,15 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
     public static JsonObject buildGenerateContentPayload(@NonNull AiChatRequest request,
                                                          double temperature,
                                                          int maxTokens) {
+        return buildGenerateContentPayload(request, temperature, maxTokens,
+                request.getReasoningEffortOverride() != null
+                        ? request.getReasoningEffortOverride() : ReasoningEffort.DEFAULT);
+    }
+
+    public static JsonObject buildGenerateContentPayload(@NonNull AiChatRequest request,
+                                                         double temperature,
+                                                         int maxTokens,
+                                                         @NonNull ReasoningEffort effort) {
         JsonObject root = new JsonObject();
         StringBuilder systemText = new StringBuilder();
         JsonArray contents = new JsonArray();
@@ -507,6 +536,20 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
         JsonObject genCfg = new JsonObject();
         genCfg.addProperty("temperature", temperature);
         genCfg.addProperty("maxOutputTokens", maxTokens);
+        if (effort != ReasoningEffort.DEFAULT) {
+            int budget = switch (effort) {
+                case OFF -> 0;
+                case LOW -> 1024;
+                case MEDIUM -> 4096;
+                case HIGH -> 8192;
+                default -> -1;
+            };
+            if (budget >= 0) {
+                JsonObject thinkingCfg = new JsonObject();
+                thinkingCfg.addProperty("thinkingBudget", budget);
+                genCfg.add("thinkingConfig", thinkingCfg);
+            }
+        }
         root.add("generationConfig", genCfg);
 
         if (!request.getTools().isEmpty()) {

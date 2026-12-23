@@ -206,6 +206,46 @@
                 android:text="@string/ai_settings_fallback_order_btn" />
         </LinearLayout>
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/ai_settings_automation_section"
+            android:textAppearance="?attr/textAppearanceTitleSmall"
+            android:textColor="@color/ai_neon_green" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_prompt_variables"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/ai_settings_prompt_vars_toggle" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/prompt_variables_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/ai_settings_prompt_vars_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/input_prompt_variables"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="top"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine"
+                android:minLines="2" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_manage_slash_commands"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/ai_settings_manage_slash_btn" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

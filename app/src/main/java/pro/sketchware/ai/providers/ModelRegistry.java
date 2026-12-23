@@ -66,14 +66,19 @@ public final class ModelRegistry {
                 break;
             case GOOGLE_GEMINI:
                 list.add(new ProviderModelInfo("gemini-2.5-flash", "Gemini 2.5 Flash",
-                        type, true, true, true, 1_000_000,
+                        type, true, true, true, 1_000_000, 65_536, true,
+                        List.of("off", "low", "medium", "high"), "curated",
                         "High-speed coding & Material 3 generation"));
                 list.add(new ProviderModelInfo("gemini-2.5-pro", "Gemini 2.5 Pro",
-                        type, true, true, true, 1_000_000,
+                        type, true, true, true, 1_000_000, 65_536, true,
+                        List.of("low", "medium", "high"), "curated",
                         "Advanced full-app generation & debugging"));
                 list.add(new ProviderModelInfo("gemini-2.0-flash", "Gemini 2.0 Flash",
                         type, true, true, true, 1_000_000,
                         "Fast multimodal layout & code assistant"));
+                break;
+            case GITLAB:
+            case ANTIGEM_BRIDGE:
                 break;
             case GITHUB_COPILOT:
                 list.add(new ProviderModelInfo("gpt-4o", "GPT-4o (Compatible Endpoint)",

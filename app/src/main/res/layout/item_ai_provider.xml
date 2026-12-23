@@ -114,6 +114,15 @@
         android:textColor="@color/ai_neon_green" />
 
     <TextView
+        android:id="@+id/provider_capabilities_usage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="@color/ai_neon_blue"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/provider_test_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

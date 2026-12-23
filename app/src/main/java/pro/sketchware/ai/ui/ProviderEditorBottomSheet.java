@@ -8,6 +8,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.EditText;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import pro.sketchware.R;
 import pro.sketchware.ai.auth.AuthenticationManager;
+import pro.sketchware.ai.auth.OAuthCallbackDispatcher;
 import pro.sketchware.ai.auth.OAuthManager;
 import pro.sketchware.ai.auth.OAuthPkceUtil;
 import pro.sketchware.ai.model.AiProviderConfig;
@@ -35,9 +37,11 @@ import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.model.ProviderModelInfo;
 import pro.sketchware.ai.model.ProviderPreset;
 import pro.sketchware.ai.model.ProviderType;
+import pro.sketchware.ai.model.ReasoningEffort;
 import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.ai.providers.ProviderConnectionTester;
+import pro.sketchware.ai.providers.ProviderPresetCatalog;
 import pro.sketchware.ai.security.EndpointValidator;
 import pro.sketchware.databinding.DialogAiProviderEditorBinding;
 import pro.sketchware.databinding.DialogGithubDeviceFlowBinding;
@@ -56,14 +60,7 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
 
     private static final ProviderType[] FAMILY_VALUES = ProviderType.values();
     private static final ProviderAuthMethod[] AUTH_METHOD_VALUES = ProviderAuthMethod.values();
-
-    private static final String[] QUICK_PRESETS = {
-            "OpenRouter (openrouter.ai)",
-            "Groq (api.groq.com)",
-            "DeepSeek (api.deepseek.com)",
-            "Ollama Local (127.0.0.1:11434)",
-            "Custom OpenAI-Compatible"
-    };
+    private static final ReasoningEffort[] EFFORT_VALUES = ReasoningEffort.values();
 
     private DialogAiProviderEditorBinding binding;
     private AIProviderManager providerManager;
@@ -76,6 +73,7 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
     private ProviderAuthMethod selectedAuthMethod = ProviderAuthMethod.API_KEY;
     private AuthType selectedHttpAuthType = AuthType.BEARER_TOKEN;
     private ProviderPreset selectedPreset = ProviderPreset.OPENAI_COMPATIBLE;
+    private ReasoningEffort selectedEffort = ReasoningEffort.DEFAULT;
 
     public static ProviderEditorBottomSheet newInstance(@Nullable String providerId) {
         return newInstance(providerId, null);
@@ -130,6 +128,7 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
         binding.btnFetchModels.setOnClickListener(v -> runProbe(true));
         binding.btnTestConnection.setOnClickListener(v -> runProbe(false));
         binding.btnAuthorizePkce.setOnClickListener(v -> startGooglePkceAuth());
+        binding.btnPasteOauthCallback.setOnClickListener(v -> showManualCallbackPasteDialog());
         binding.btnGithubDeviceFlow.setOnClickListener(v -> startGitHubDeviceFlow());
         binding.btnSaveProvider.setOnClickListener(v -> saveProvider());
     }
@@ -170,8 +169,18 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
         });
 
         binding.quickPresetDropdown.setAdapter(new ArrayAdapter<>(
-                requireContext(), android.R.layout.simple_list_item_1, QUICK_PRESETS));
+                requireContext(), android.R.layout.simple_list_item_1, ProviderPresetCatalog.getPresetLabels()));
         binding.quickPresetDropdown.setOnItemClickListener((parent, v, position, id) -> applyQuickPreset(position));
+
+        String[] effortLabels = new String[EFFORT_VALUES.length];
+        for (int i = 0; i < EFFORT_VALUES.length; i++) {
+            effortLabels[i] = EFFORT_VALUES[i].getDisplayName();
+        }
+        binding.dropdownReasoningEffort.setAdapter(new ArrayAdapter<>(
+                requireContext(), android.R.layout.simple_list_item_1, effortLabels));
+        binding.dropdownReasoningEffort.setOnItemClickListener((p, v, pos, id) -> {
+            selectedEffort = EFFORT_VALUES[pos];
+        });
     }
 
     private void setupModeToggle() {
@@ -210,6 +219,8 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
             binding.inputTimeout.setText(String.valueOf(editingProvider.getTimeoutSeconds()));
             binding.switchStreaming.setChecked(editingProvider.isStreamingEnabled());
             binding.switchLocalHttp.setChecked(editingProvider.isAllowLocalCleartext());
+            selectedEffort = editingProvider.getReasoningEffort();
+            binding.dropdownReasoningEffort.setText(selectedEffort.getDisplayName(), false);
 
             binding.inputOauthClientId.setText(editingProvider.getOauthClientId());
             binding.inputGithubClientId.setText(editingProvider.getOauthClientId());
@@ -247,6 +258,8 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
             binding.inputTimeout.setText(String.valueOf(defaults.getDefaultTimeoutSeconds()));
             binding.switchStreaming.setChecked(defaults.isStreamingByDefault());
             binding.switchLocalHttp.setChecked(false);
+            selectedEffort = ReasoningEffort.DEFAULT;
+            binding.dropdownReasoningEffort.setText(selectedEffort.getDisplayName(), false);
             applyProviderFamilyDefaults(initial, true);
         }
 
@@ -275,11 +288,17 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
             binding.inputModelsPath.setText(family.getDefaultModelsPath());
             binding.inputAuthHeader.setText(family.getDefaultAuthHeaderName());
             binding.inputModel.setText(family.getDefaultModelId());
-            binding.inputOauthAuthUrl.setText(OAuthManager.GOOGLE_AUTH_URL);
-            binding.inputOauthTokenUrl.setText(family == ProviderType.GITHUB_COPILOT
-                    ? OAuthManager.GITHUB_ACCESS_TOKEN_URL : OAuthManager.GOOGLE_TOKEN_URL);
+            if (family == ProviderType.GITLAB) {
+                binding.inputOauthAuthUrl.setText(OAuthManager.gitlabAuthorizeUrl(family.getDefaultBaseUrl()));
+                binding.inputOauthTokenUrl.setText(OAuthManager.gitlabTokenUrl(family.getDefaultBaseUrl()));
+            } else {
+                binding.inputOauthAuthUrl.setText(OAuthManager.GOOGLE_AUTH_URL);
+                binding.inputOauthTokenUrl.setText(family == ProviderType.GITHUB_COPILOT
+                        ? OAuthManager.GITHUB_ACCESS_TOKEN_URL : OAuthManager.GOOGLE_TOKEN_URL);
+            }
             binding.inputOauthRedirect.setText(OAuthPkceUtil.DEFAULT_REDIRECT_URI);
             binding.inputOauthScopes.setText(defaultScopesFor(family, selectedAuthMethod));
+            binding.switchLocalHttp.setChecked(family == ProviderType.ANTIGEM_BRIDGE);
         }
 
         updatePresetModeUi();
@@ -287,45 +306,21 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void applyQuickPreset(int position) {
-        switch (position) {
-            case 0 -> {
-                binding.inputName.setText("OpenRouter");
-                binding.inputBaseUrl.setText("https://openrouter.ai/api/v1");
-                binding.inputChatPath.setText("chat/completions");
-                binding.inputModelsPath.setText("models");
-                binding.inputModel.setText("openai/gpt-4o-mini");
-                setAuthMethod(ProviderAuthMethod.BEARER_TOKEN);
-            }
-            case 1 -> {
-                binding.inputName.setText("Groq");
-                binding.inputBaseUrl.setText("https://api.groq.com/openai/v1");
-                binding.inputChatPath.setText("chat/completions");
-                binding.inputModelsPath.setText("models");
-                binding.inputModel.setText("llama-3.3-70b-versatile");
-                setAuthMethod(ProviderAuthMethod.BEARER_TOKEN);
-            }
-            case 2 -> {
-                binding.inputName.setText("DeepSeek");
-                binding.inputBaseUrl.setText("https://api.deepseek.com/v1");
-                binding.inputChatPath.setText("chat/completions");
-                binding.inputModelsPath.setText("models");
-                binding.inputModel.setText("deepseek-chat");
-                setAuthMethod(ProviderAuthMethod.BEARER_TOKEN);
-            }
-            case 3 -> {
-                binding.inputName.setText("Ollama Local");
-                binding.inputBaseUrl.setText("http://127.0.0.1:11434/v1");
-                binding.inputChatPath.setText("chat/completions");
-                binding.inputModelsPath.setText("models");
-                binding.inputModel.setText("qwen2.5-coder:7b");
-                binding.switchLocalHttp.setChecked(true);
-                setAuthMethod(ProviderAuthMethod.NONE);
-            }
-            default -> {
-                binding.inputChatPath.setText("chat/completions");
-                binding.inputModelsPath.setText("models");
-            }
-        }
+        List<ProviderPresetCatalog.PresetEntry> presets = ProviderPresetCatalog.listPresets();
+        if (position < 0 || position >= presets.size()) return;
+        ProviderPresetCatalog.PresetEntry entry = presets.get(position);
+        binding.inputName.setText(entry.providerName);
+        binding.inputBaseUrl.setText(entry.baseUrl);
+        binding.inputChatPath.setText(entry.chatPath);
+        binding.inputModelsPath.setText(entry.modelsPath);
+        binding.inputModel.setText(entry.defaultModel);
+        binding.switchLocalHttp.setChecked(entry.allowLocalCleartext);
+        selectedPreset = entry.presetMode;
+        binding.presetModeGroup.check(selectedPreset == ProviderPreset.CUSTOM_URL
+                ? R.id.btn_mode_custom : R.id.btn_mode_openai);
+        selectedEffort = entry.defaultEffort;
+        binding.dropdownReasoningEffort.setText(selectedEffort.getDisplayName(), false);
+        setAuthMethod(entry.authMethod);
     }
 
     private void setAuthMethod(@NonNull ProviderAuthMethod method) {
@@ -599,6 +594,7 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
                 .timeoutSeconds(timeoutSeconds)
                 .streamingEnabled(binding.switchStreaming.isChecked())
                 .allowLocalCleartext(binding.switchLocalHttp.isChecked())
+                .reasoningEffort(selectedEffort)
                 .build();
 
         try {
@@ -640,6 +636,10 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
             ProviderConnectionTester.ConnectionResult result =
                     providerManager.getRegistry().getAdapter(form.config).testConnection(
                             form.config, form.effectiveApiKey, form.customHeaders, new okhttp3.OkHttpClient());
+            List<ProviderModelInfo> richModels = pickModel && result.isSuccess()
+                    ? providerManager.getRegistry().getAdapter(form.config).listSupportedModels(
+                    form.config, form.effectiveApiKey, form.customHeaders, new okhttp3.OkHttpClient())
+                    : new ArrayList<>();
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
                 if (binding == null || !isAdded()) return;
@@ -651,24 +651,74 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
                         result.isSuccess() ? R.color.ai_neon_green : R.color.ai_neon_red));
 
                 if (pickModel && result.isSuccess()) {
-                    List<String> discovered = new ArrayList<>(result.getDiscoveredModels());
-                    if (discovered.isEmpty()) {
-                        for (ProviderModelInfo info : providerManager.getModelRegistry().getDefaultModels(form.config.getProviderType())) {
-                            discovered.add(info.getId());
+                    List<ProviderModelInfo> choices = new ArrayList<>(richModels);
+                    if (choices.isEmpty() && !result.getDiscoveredModels().isEmpty()) {
+                        for (String id : result.getDiscoveredModels()) {
+                            choices.add(new ProviderModelInfo(
+                                    id, id, form.config.getProviderType(), true, true, false,
+                                    form.config.getMaxTokens(), "Discovered"));
                         }
                     }
-                    if (discovered.isEmpty()) {
+                    if (choices.isEmpty()) {
+                        choices.addAll(providerManager.getModelRegistry().getDefaultModels(form.config.getProviderType()));
+                    }
+                    if (choices.isEmpty()) {
                         SketchwareUtil.toast(getString(R.string.ai_providers_no_models_found));
                     } else {
-                        String[] arr = discovered.toArray(new String[0]);
+                        String[] arr = new String[choices.size()];
+                        for (int i = 0; i < choices.size(); i++) {
+                            ProviderModelInfo m = choices.get(i);
+                            arr[i] = m.getId() + "\n" + m.formatCapabilitySummary();
+                        }
                         new MaterialAlertDialogBuilder(requireContext())
                                 .setTitle(R.string.ai_providers_pick_model)
-                                .setItems(arr, (dialog, which) -> binding.inputModel.setText(arr[which]))
+                                .setItems(arr, (dialog, which) -> binding.inputModel.setText(choices.get(which).getId()))
                                 .show();
                     }
                 }
             });
         });
+    }
+
+    private void showManualCallbackPasteDialog() {
+        OAuthCallbackDispatcher.PendingTransaction pending =
+                OAuthCallbackDispatcher.getPendingTransaction(requireContext());
+        if (pending == null) {
+            SketchwareUtil.toastError("Tap Authorize in Browser (PKCE) first to start an OAuth state session.");
+            return;
+        }
+        EditText input = new EditText(requireContext());
+        input.setHint(R.string.ai_accounts_paste_callback_hint);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_accounts_paste_callback_title)
+                .setView(input)
+                .setNegativeButton(R.string.ai_chat_cancel, null)
+                .setPositiveButton(R.string.ai_chat_apply, (d, w) -> {
+                    String pasted = textOf(input);
+                    if (pasted.isEmpty()) return;
+                    setTestingState(true);
+                    executor.execute(() -> {
+                        AuthenticationManager.AuthFlowOutcome outcome =
+                                providerManager.getAuthenticationManager().completePkceCallback(
+                                        pending.draftConfig, pasted, pending.state, pending.codeVerifier, null);
+                        if (!isAdded()) return;
+                        requireActivity().runOnUiThread(() -> {
+                            if (!isAdded()) return;
+                            setTestingState(false);
+                            if (outcome.isSuccess()) {
+                                OAuthCallbackDispatcher.clearPendingTransaction(requireContext());
+                                SketchwareUtil.toast(outcome.getMessage());
+                                getParentFragmentManager().setFragmentResult(RESULT_KEY, Bundle.EMPTY);
+                                dismiss();
+                            } else {
+                                SketchwareUtil.toastError(outcome.getMessage());
+                            }
+                        });
+                    });
+                })
+                .show();
     }
 
     private void saveProvider() {
@@ -703,6 +753,7 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
         binding.btnFetchModels.setEnabled(!testing);
         binding.btnSaveProvider.setEnabled(!testing);
         binding.btnAuthorizePkce.setEnabled(!testing);
+        binding.btnPasteOauthCallback.setEnabled(!testing);
         binding.btnGithubDeviceFlow.setEnabled(!testing);
     }
 
@@ -726,6 +777,9 @@ public class ProviderEditorBottomSheet extends BottomSheetDialogFragment {
     private static String defaultScopesFor(ProviderType family, ProviderAuthMethod method) {
         if (method == ProviderAuthMethod.GITHUB_DEVICE_FLOW || family == ProviderType.GITHUB_COPILOT) {
             return OAuthManager.GITHUB_DEFAULT_SCOPES;
+        }
+        if (family == ProviderType.GITLAB) {
+            return OAuthManager.GITLAB_DEFAULT_SCOPES;
         }
         if (family == ProviderType.GOOGLE_GEMINI || family == ProviderType.GOOGLE_ANTIGRAVITY) {
             return OAuthManager.GOOGLE_DEFAULT_SCOPES;

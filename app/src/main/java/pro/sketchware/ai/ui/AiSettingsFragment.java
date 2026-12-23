@@ -5,6 +5,8 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -14,10 +16,14 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import pro.sketchware.R;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSettings;
+import pro.sketchware.ai.prompt.PromptVariableEngine;
+import pro.sketchware.ai.prompt.SlashCommand;
+import pro.sketchware.ai.prompt.SlashCommandRegistry;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.databinding.FragmentAiSettingsBinding;
 import pro.sketchware.utility.SketchwareUtil;
@@ -38,6 +44,7 @@ public class AiSettingsFragment extends Fragment {
 
     private FragmentAiSettingsBinding binding;
     private AiProviderRepository repository;
+    private SlashCommandRegistry slashCommandRegistry;
     private String selectedMode = "MANUAL";
     private List<String> selectedFallbackIds = new ArrayList<>();
 
@@ -54,6 +61,9 @@ public class AiSettingsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         repository = new AiProviderRepository(requireContext());
+        slashCommandRegistry = new SlashCommandRegistry(
+                new AiProviderRepository.SharedPrefsConfigStorage(requireContext()));
+        binding.btnManageSlashCommands.setOnClickListener(v -> showSlashCommandsDialog());
         binding.dropdownSelectionMode.setAdapter(new ArrayAdapter<>(
                 requireContext(), android.R.layout.simple_list_item_1, SELECTION_MODE_LABELS));
         binding.dropdownSelectionMode.setOnItemClickListener((p, v, pos, id) -> {
@@ -102,6 +112,83 @@ public class AiSettingsFragment extends Fragment {
         binding.btnPickFallbacks.setEnabled(settings.isAllowProviderFallback());
         selectedFallbackIds = new ArrayList<>(settings.getFallbackProviderIds());
         updateFallbackSummary();
+
+        binding.switchPromptVariables.setChecked(settings.isPromptVariablesEnabled());
+        StringBuilder varLines = new StringBuilder();
+        for (Map.Entry<String, String> e : settings.getPromptVariables().entrySet()) {
+            if (varLines.length() > 0) varLines.append('\n');
+            varLines.append(e.getKey()).append('=').append(e.getValue());
+        }
+        binding.inputPromptVariables.setText(varLines.toString());
+    }
+
+    private void showSlashCommandsDialog() {
+        List<SlashCommand> cmds = slashCommandRegistry.listCommands();
+        String[] labels = new String[cmds.size()];
+        for (int i = 0; i < cmds.size(); i++) {
+            SlashCommand c = cmds.get(i);
+            labels[i] = "/" + c.getName() + (c.isBuiltIn() ? " [built-in]" : " [custom]")
+                    + "\n" + c.getDescription();
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_settings_manage_slash_btn)
+                .setItems(labels, (d, which) -> {
+                    SlashCommand picked = cmds.get(which);
+                    if (picked.isBuiltIn()) {
+                        new MaterialAlertDialogBuilder(requireContext())
+                                .setTitle("/" + picked.getName())
+                                .setMessage(picked.getExpansion())
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                    } else {
+                        new MaterialAlertDialogBuilder(requireContext())
+                                .setTitle("/" + picked.getName())
+                                .setMessage(picked.getExpansion())
+                                .setNegativeButton(R.string.ai_providers_delete, (d2, w2) -> {
+                                    slashCommandRegistry.deleteCustomCommand(picked.getName());
+                                    SketchwareUtil.toast("Deleted /" + picked.getName());
+                                })
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                    }
+                })
+                .setPositiveButton(R.string.ai_settings_add_slash_btn, (d, w) -> showAddSlashCommandDialog())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showAddSlashCommandDialog() {
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        EditText nameEt = new EditText(requireContext());
+        nameEt.setHint("Command name (no slash, e.g. audit)");
+        EditText descEt = new EditText(requireContext());
+        descEt.setHint("Short description");
+        EditText expEt = new EditText(requireContext());
+        expEt.setHint("Expansion template (use $ARGUMENTS)");
+        expEt.setMinLines(3);
+
+        container.addView(nameEt);
+        container.addView(descEt);
+        container.addView(expEt);
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_settings_add_slash_btn)
+                .setView(container)
+                .setNegativeButton(R.string.ai_chat_cancel, null)
+                .setPositiveButton(R.string.ai_providers_save, (d, w) -> {
+                    try {
+                        slashCommandRegistry.saveCustomCommand(new SlashCommand(
+                                textOf(nameEt), textOf(descEt), textOf(expEt), false));
+                        SketchwareUtil.toast("Saved /" + textOf(nameEt));
+                    } catch (IllegalArgumentException e) {
+                        SketchwareUtil.toastError(e.getMessage());
+                    }
+                })
+                .show();
     }
 
     private void updateFallbackSummary() {
@@ -153,6 +240,15 @@ public class AiSettingsFragment extends Fragment {
         binding.defaultTempLayout.setError(null);
         binding.defaultTokensLayout.setError(null);
         binding.defaultTimeoutLayout.setError(null);
+        binding.promptVariablesLayout.setError(null);
+
+        Map<String, String> parsedVars;
+        try {
+            parsedVars = PromptVariableEngine.parseLines(textOf(binding.inputPromptVariables));
+        } catch (IllegalArgumentException e) {
+            binding.promptVariablesLayout.setError(e.getMessage());
+            return;
+        }
 
         double temp;
         try {
@@ -189,6 +285,8 @@ public class AiSettingsFragment extends Fragment {
                 .allowProviderFallback(binding.switchAllowFallback.isChecked())
                 .requireFallbackConfirmation(binding.switchConfirmFallback.isChecked())
                 .fallbackProviderIds(selectedFallbackIds)
+                .promptVariablesEnabled(binding.switchPromptVariables.isChecked())
+                .promptVariables(parsedVars)
                 .build();
 
         try {

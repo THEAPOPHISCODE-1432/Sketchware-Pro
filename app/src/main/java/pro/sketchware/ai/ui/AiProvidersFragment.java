@@ -35,6 +35,7 @@ import pro.sketchware.ai.model.ProviderType;
 import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.ProviderConnectionTester;
 import pro.sketchware.ai.providers.ProviderMetadata;
+import pro.sketchware.ai.providers.SessionUsageTracker;
 import pro.sketchware.databinding.FragmentAiProvidersBinding;
 import pro.sketchware.databinding.ItemAiProviderBinding;
 import pro.sketchware.databinding.ItemAvailableProviderBinding;
@@ -289,9 +290,10 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
         int checked = -1;
         for (int i = 0; i < models.size(); i++) {
             ProviderModelInfo m = models.get(i);
-            labels[i] = m.getDisplayName().equals(m.getId())
+            String title = m.getDisplayName().equals(m.getId())
                     ? m.getId()
                     : (m.getDisplayName() + " (" + m.getId() + ")");
+            labels[i] = title + "\n" + m.formatCapabilitySummary();
             if (m.getId().equals(cfg.getModelId())) {
                 checked = i;
             }
@@ -412,6 +414,28 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
                 holder.binding.providerSecretStatus.setText(R.string.ai_providers_key_missing);
                 holder.binding.providerSecretStatus.setTextColor(
                         ContextCompat.getColor(holder.itemView.getContext(), R.color.ai_neon_red));
+            }
+
+            // Show Model Capabilities & Cumulative Session Usage Telemetry
+            String capText = "";
+            for (ProviderModelInfo m : item.getAvailableModels()) {
+                if (m.getId().equals(cfg.getModelId())) {
+                    capText = m.formatCapabilitySummary();
+                    break;
+                }
+            }
+            String usageText = SessionUsageTracker.getInstance().formatCompactSummary(cfg.getId());
+            StringBuilder capUsage = new StringBuilder();
+            if (!capText.isEmpty()) capUsage.append(capText);
+            if (!usageText.isEmpty()) {
+                if (capUsage.length() > 0) capUsage.append(" • ");
+                capUsage.append(usageText);
+            }
+            if (capUsage.length() > 0) {
+                holder.binding.providerCapabilitiesUsage.setVisibility(View.VISIBLE);
+                holder.binding.providerCapabilitiesUsage.setText(capUsage.toString());
+            } else {
+                holder.binding.providerCapabilitiesUsage.setVisibility(View.GONE);
             }
 
             ProviderConnectionTester.ConnectionResult result = testResults.get(cfg.getId());

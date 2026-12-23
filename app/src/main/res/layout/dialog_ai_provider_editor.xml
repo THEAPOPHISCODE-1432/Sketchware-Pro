@@ -261,6 +261,16 @@
                 android:text="@string/ai_accounts_connect_pkce_btn"
                 android:textColor="@color/ai_on_neon_blue"
                 app:backgroundTint="@color/ai_neon_blue" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_paste_oauth_callback"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/ai_accounts_paste_callback_btn"
+                android:textColor="@color/ai_neon_green"
+                app:strokeColor="@color/ai_neon_green_border" />
         </LinearLayout>
 
         <!-- GitHub Device Flow Panel -->
@@ -449,6 +459,22 @@
                 android:textColor="@color/ai_neon_blue"
                 app:strokeColor="@color/ai_neon_blue_border" />
         </LinearLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/reasoning_effort_layout"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/ai_accounts_reasoning_hint">
+
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                android:id="@+id/dropdown_reasoning_effort"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:inputType="none" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Model Parameters -->
         <LinearLayout

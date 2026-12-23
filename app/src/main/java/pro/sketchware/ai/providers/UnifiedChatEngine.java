@@ -166,12 +166,43 @@ public final class UnifiedChatEngine {
 
             Map<String, String> customHeaders = repository.getCustomHeaders(config);
             ProviderAdapter adapter = registry.getAdapter(config);
+            long requestStartNs = System.nanoTime();
+
+            AiChatListener trackingWrapper = new AiChatListener() {
+                @Override
+                public void onStarted() {
+                    outerListener.onStarted();
+                }
+
+                @Override
+                public void onDelta(@NonNull String textDelta) {
+                    outerListener.onDelta(textDelta);
+                }
+
+                @Override
+                public void onComplete(@NonNull ChatMessage assistantMessage, @NonNull UsageInfo usage) {
+                    long latencyMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - requestStartNs));
+                    SessionUsageTracker.getInstance().record(
+                            config.getId(), usage.promptTokens, usage.completionTokens, usage.totalTokens, latencyMs);
+                    outerListener.onComplete(assistantMessage, usage);
+                }
+
+                @Override
+                public void onCancelled(@NonNull String partialContent) {
+                    outerListener.onCancelled(partialContent);
+                }
+
+                @Override
+                public void onError(@NonNull String sanitizedError, int httpCode) {
+                    outerListener.onError(sanitizedError, httpCode);
+                }
+            };
 
             boolean canRetryAfter401 = config.getAuthMethod().isOAuthBased()
                     && credentialStore.hasOAuthRefreshToken(config.getId());
 
             if (!canRetryAfter401) {
-                adapter.executeChat(config, tokenRes.getSecret(), customHeaders, request, handle, httpClient, outerListener);
+                adapter.executeChat(config, tokenRes.getSecret(), customHeaders, request, handle, httpClient, trackingWrapper);
                 return;
             }
 
@@ -193,6 +224,9 @@ public final class UnifiedChatEngine {
 
                 @Override
                 public void onComplete(@NonNull ChatMessage assistantMessage, @NonNull UsageInfo usage) {
+                    long latencyMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - requestStartNs));
+                    SessionUsageTracker.getInstance().record(
+                            config.getId(), usage.promptTokens, usage.completionTokens, usage.totalTokens, latencyMs);
                     authenticationManager.updateVerificationStatus(
                             config.getId(), ProviderConnectionStatus.CONNECTED, "Verified");
                     outerListener.onComplete(assistantMessage, usage);
@@ -228,7 +262,7 @@ public final class UnifiedChatEngine {
                 AiChatHandle retryHandle = new AiChatHandle();
                 streamingManager.register(streamKey, retryHandle);
                 handle.setCancelHook(retryHandle::cancel);
-                adapter.executeChat(config, freshToken, customHeaders, request, retryHandle, httpClient, outerListener);
+                adapter.executeChat(config, freshToken, customHeaders, request, retryHandle, httpClient, trackingWrapper);
             }
         } finally {
             streamingManager.unregister(streamKey, handle);

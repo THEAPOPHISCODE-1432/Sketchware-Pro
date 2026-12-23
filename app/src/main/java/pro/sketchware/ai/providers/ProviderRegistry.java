@@ -11,7 +11,9 @@ import java.util.Map;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.ProviderType;
 import pro.sketchware.ai.providers.adapters.AnthropicClaudeAdapter;
+import pro.sketchware.ai.providers.adapters.AntigemBridgeAdapter;
 import pro.sketchware.ai.providers.adapters.GitHubCopilotAdapter;
+import pro.sketchware.ai.providers.adapters.GitLabAdapter;
 import pro.sketchware.ai.providers.adapters.GoogleAntigravityAdapter;
 import pro.sketchware.ai.providers.adapters.GoogleGeminiAdapter;
 import pro.sketchware.ai.providers.adapters.OpenAiProviderAdapter;
@@ -29,6 +31,8 @@ public final class ProviderRegistry {
         register(new OpenAiProviderAdapter(ProviderType.OPENAI));
         register(new GoogleGeminiAdapter());
         register(new GitHubCopilotAdapter());
+        register(new GitLabAdapter());
+        register(new AntigemBridgeAdapter());
         register(new OpenAiProviderAdapter(ProviderType.CUSTOM_COMPATIBLE));
     }
 

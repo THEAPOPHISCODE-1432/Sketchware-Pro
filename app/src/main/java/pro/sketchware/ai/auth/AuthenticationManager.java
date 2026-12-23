@@ -232,22 +232,35 @@ public final class AuthenticationManager {
      */
     public String buildPkceAuthorizationUrl(@NonNull Context context,
                                             @NonNull AiProviderConfig draftConfig) {
+        boolean isGitLab = draftConfig.getProviderType() == ProviderType.GITLAB;
+        String defaultAuth = isGitLab
+                ? OAuthManager.gitlabAuthorizeUrl(draftConfig.getBaseUrl())
+                : OAuthManager.GOOGLE_AUTH_URL;
+        String defaultToken = isGitLab
+                ? OAuthManager.gitlabTokenUrl(draftConfig.getBaseUrl())
+                : OAuthManager.GOOGLE_TOKEN_URL;
+        String defaultScopes = isGitLab
+                ? OAuthManager.GITLAB_DEFAULT_SCOPES
+                : OAuthManager.GOOGLE_DEFAULT_SCOPES;
+
         String authEndpoint = draftConfig.getOauthAuthorizeUrl().isEmpty()
-                ? OAuthManager.GOOGLE_AUTH_URL
+                ? defaultAuth
                 : draftConfig.getOauthAuthorizeUrl();
         String redirectUri = draftConfig.getOauthRedirectUri().isEmpty()
                 ? OAuthPkceUtil.DEFAULT_REDIRECT_URI
                 : draftConfig.getOauthRedirectUri();
         String scopes = draftConfig.getOauthScopes().isEmpty()
-                ? OAuthManager.GOOGLE_DEFAULT_SCOPES
+                ? defaultScopes
                 : draftConfig.getOauthScopes();
         String verifier = OAuthPkceUtil.generateCodeVerifier();
         String challenge = OAuthPkceUtil.computeS256Challenge(verifier);
         String state = OAuthPkceUtil.generateState();
 
         Map<String, String> extra = new LinkedHashMap<>();
-        extra.put("access_type", "offline");
-        extra.put("prompt", "consent");
+        if (!isGitLab) {
+            extra.put("access_type", "offline");
+            extra.put("prompt", "consent");
+        }
 
         String url = OAuthPkceUtil.buildAuthorizationUrl(
                 authEndpoint,
@@ -265,7 +278,7 @@ public final class AuthenticationManager {
                 .authType(AuthType.BEARER_TOKEN)
                 .oauthAuthorizeUrl(authEndpoint)
                 .oauthTokenUrl(draftConfig.getOauthTokenUrl().isEmpty()
-                        ? OAuthManager.GOOGLE_TOKEN_URL
+                        ? defaultToken
                         : draftConfig.getOauthTokenUrl())
                 .oauthRedirectUri(redirectUri)
                 .oauthScopes(scopes)
@@ -294,8 +307,12 @@ public final class AuthenticationManager {
                     parsed.getErrorDescription());
         }
 
+        boolean isGitLab = draftConfig.getProviderType() == ProviderType.GITLAB;
+        String defaultToken = isGitLab
+                ? OAuthManager.gitlabTokenUrl(draftConfig.getBaseUrl())
+                : OAuthManager.GOOGLE_TOKEN_URL;
         String tokenUrl = draftConfig.getOauthTokenUrl().isEmpty()
-                ? OAuthManager.GOOGLE_TOKEN_URL
+                ? defaultToken
                 : draftConfig.getOauthTokenUrl();
         OAuthManager.TokenResult tokenRes = oauthManager.exchangeAuthorizationCode(
                 tokenUrl,
@@ -313,9 +330,16 @@ public final class AuthenticationManager {
                             : tokenRes.getErrorDescription());
         }
 
-        String resolvedUserInfoUrl = userInfoUrl != null ? userInfoUrl : OAuthManager.GOOGLE_USERINFO_URL;
-        OAuthManager.AccountProfile profile = oauthManager.fetchGoogleUserInfo(
-                resolvedUserInfoUrl, tokenRes.getAccessToken(), draftConfig.isAllowLocalCleartext());
+        OAuthManager.AccountProfile profile;
+        if (isGitLab) {
+            String glTarget = userInfoUrl != null ? userInfoUrl : draftConfig.getBaseUrl();
+            profile = oauthManager.fetchGitLabUser(
+                    glTarget, tokenRes.getAccessToken(), draftConfig.isAllowLocalCleartext());
+        } else {
+            String resolvedUserInfoUrl = userInfoUrl != null ? userInfoUrl : OAuthManager.GOOGLE_USERINFO_URL;
+            profile = oauthManager.fetchGoogleUserInfo(
+                    resolvedUserInfoUrl, tokenRes.getAccessToken(), draftConfig.isAllowLocalCleartext());
+        }
 
         AiProviderConfig finalConfig = draftConfig.toBuilder()
                 .authMethod(ProviderAuthMethod.OAUTH2_PKCE)

@@ -41,6 +41,7 @@ public final class AiProviderConfig {
     private final int timeoutSeconds;
     private final boolean streamingEnabled;
     private final boolean allowLocalCleartext;
+    private final ReasoningEffort reasoningEffort;
     private final long updatedAtMs;
 
     private AiProviderConfig(Builder builder) {
@@ -68,6 +69,7 @@ public final class AiProviderConfig {
         this.timeoutSeconds = builder.timeoutSeconds;
         this.streamingEnabled = builder.streamingEnabled;
         this.allowLocalCleartext = builder.allowLocalCleartext;
+        this.reasoningEffort = builder.reasoningEffort;
         this.updatedAtMs = builder.updatedAtMs;
     }
 
@@ -167,6 +169,10 @@ public final class AiProviderConfig {
         return allowLocalCleartext;
     }
 
+    public ReasoningEffort getReasoningEffort() {
+        return reasoningEffort != null ? reasoningEffort : ReasoningEffort.DEFAULT;
+    }
+
     public long getUpdatedAtMs() {
         return updatedAtMs;
     }
@@ -200,6 +206,7 @@ public final class AiProviderConfig {
         private int timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
         private boolean streamingEnabled = true;
         private boolean allowLocalCleartext = false;
+        private ReasoningEffort reasoningEffort = ReasoningEffort.DEFAULT;
         private long updatedAtMs = System.currentTimeMillis();
 
         public Builder() {
@@ -230,6 +237,7 @@ public final class AiProviderConfig {
             this.timeoutSeconds = source.timeoutSeconds;
             this.streamingEnabled = source.streamingEnabled;
             this.allowLocalCleartext = source.allowLocalCleartext;
+            this.reasoningEffort = source.getReasoningEffort();
             this.updatedAtMs = source.updatedAtMs;
         }
 
@@ -355,6 +363,11 @@ public final class AiProviderConfig {
 
         public Builder updatedAtMs(long updatedAtMs) {
             this.updatedAtMs = updatedAtMs;
+            return this;
+        }
+
+        public Builder reasoningEffort(ReasoningEffort reasoningEffort) {
+            this.reasoningEffort = reasoningEffort != null ? reasoningEffort : ReasoningEffort.DEFAULT;
             return this;
         }
 

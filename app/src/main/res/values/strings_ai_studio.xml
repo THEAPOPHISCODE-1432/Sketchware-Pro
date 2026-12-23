@@ -372,4 +372,19 @@
     <string name="ai_settings_fallback_order_btn">Configure Fallback Order</string>
     <string name="ai_settings_fallback_order_summary">Authorized fallbacks: %1$s</string>
     <string name="ai_settings_fallback_none">None selected</string>
+
+    <!-- AntiGem-inspired Extended Capabilities, Presets, Variables & Slash Commands -->
+    <string name="ai_accounts_reasoning_hint">Reasoning / Thinking Effort</string>
+    <string name="ai_accounts_paste_callback_btn">Paste Callback URL / Loopback Complete</string>
+    <string name="ai_accounts_paste_callback_title">Manual / Loopback OAuth Callback</string>
+    <string name="ai_accounts_paste_callback_hint">Paste browser redirect URL (pro.sketchware://... or http://127.0.0.1:.../callback?...)</string>
+    <string name="ai_chat_effort_chip">Effort: %1$s</string>
+    <string name="ai_chat_slash_btn">/Cmd</string>
+    <string name="ai_chat_slash_dialog_title">Insert /Slash Command</string>
+    <string name="ai_chat_effort_dialog_title">Reasoning Effort Override</string>
+    <string name="ai_settings_automation_section">Prompt Variables &amp; /Slash Commands</string>
+    <string name="ai_settings_prompt_vars_toggle">Expand {{prompt_variables}} in prompts</string>
+    <string name="ai_settings_prompt_vars_hint">Custom Variables (key=value per line; built-in: {{sent_date}}, {{sent_time}}, {{timezone}}, {{lang}}, {{app_name}}, {{package_name}})</string>
+    <string name="ai_settings_manage_slash_btn">Manage /Slash Commands</string>
+    <string name="ai_settings_add_slash_btn">Add /Command</string>
 </resources>

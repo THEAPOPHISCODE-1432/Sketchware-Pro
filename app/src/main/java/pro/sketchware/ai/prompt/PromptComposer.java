@@ -123,6 +123,29 @@ public final class PromptComposer {
                 sb.append("\n\n").append(memBlock);
             }
         }
-        return sb.toString();
+        String raw = sb.toString();
+        if (settings.isPromptVariablesEnabled()) {
+            return PromptVariableEngine.expand(
+                    raw,
+                    settings.getPromptVariables(),
+                    PromptVariableEngine.buildBuiltIns(summary, projectId)
+            );
+        }
+        return raw;
+    }
+
+    @NonNull
+    public String expandUserPrompt(@NonNull AiStudioSettings settings,
+                                   @Nullable String projectId,
+                                   @NonNull String rawPrompt) {
+        if (!settings.isPromptVariablesEnabled()) {
+            return rawPrompt;
+        }
+        ProjectSummaryReader.ProjectSummary summary = summarySource.readSummary(projectId);
+        return PromptVariableEngine.expand(
+                rawPrompt,
+                settings.getPromptVariables(),
+                PromptVariableEngine.buildBuiltIns(summary, projectId)
+        );
     }
 }

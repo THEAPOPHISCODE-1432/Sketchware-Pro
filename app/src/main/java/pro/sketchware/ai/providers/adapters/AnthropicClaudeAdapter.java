@@ -33,6 +33,7 @@ import pro.sketchware.ai.model.ChatMessage;
 import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.model.ProviderModelInfo;
 import pro.sketchware.ai.model.ProviderType;
+import pro.sketchware.ai.model.ReasoningEffort;
 import pro.sketchware.ai.model.ToolCallRequest;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
@@ -40,6 +41,7 @@ import pro.sketchware.ai.network.AiChatRequest;
 import pro.sketchware.ai.network.AiHttpHeaders;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.ai.providers.ErrorHandler;
+import pro.sketchware.ai.providers.ModelCapabilityInspector;
 import pro.sketchware.ai.providers.ProviderAdapter;
 import pro.sketchware.ai.providers.ProviderConnectionTester;
 import pro.sketchware.ai.providers.ProviderMetadata;
@@ -177,18 +179,29 @@ public final class AnthropicClaudeAdapter implements ProviderAdapter {
                                                        @Nullable String credential,
                                                        @Nullable Map<String, String> customHeaders,
                                                        @NonNull OkHttpClient httpClient) {
-        ProviderConnectionTester.ConnectionResult res = testConnection(config, credential, customHeaders, httpClient);
-        if (!res.isSuccess() || res.getDiscoveredModels().isEmpty()) {
-            return Collections.emptyList();
+        try {
+            AiProviderRepository.validateProvider(config, customHeaders);
+            String modelsPath = config.getModelsPath().isEmpty() ? "v1/models" : config.getModelsPath();
+            String modelsUrl = EndpointValidator.resolveEndpointUrl(
+                    config.getBaseUrl(), modelsPath, config.isAllowLocalCleartext());
+            Request req = applyAnthropicHeaders(
+                    new Request.Builder().url(modelsUrl).header("Accept", "application/json").get(),
+                    config, credential, customHeaders).build();
+            OkHttpClient client = httpClient.newBuilder()
+                    .connectTimeout(config.getTimeoutSeconds(), TimeUnit.SECONDS)
+                    .readTimeout(config.getTimeoutSeconds(), TimeUnit.SECONDS)
+                    .build();
+            try (Response resp = client.newCall(req).execute()) {
+                String body = resp.body() != null ? resp.body().string() : "";
+                if (resp.isSuccessful()) {
+                    List<ProviderModelInfo> parsed = ModelCapabilityInspector.inspectModels(
+                            body, ProviderType.ANTHROPIC_CLAUDE);
+                    if (!parsed.isEmpty()) return parsed;
+                }
+            }
+        } catch (RuntimeException | IOException ignored) {
         }
-        List<ProviderModelInfo> models = new ArrayList<>();
-        for (String id : res.getDiscoveredModels()) {
-            models.add(new ProviderModelInfo(
-                    id, id, ProviderType.ANTHROPIC_CLAUDE, true, true, true, 200_000,
-                    "Discovered via Anthropic /v1/models"
-            ));
-        }
-        return models;
+        return Collections.emptyList();
     }
 
     @Override
@@ -232,7 +245,10 @@ public final class AnthropicClaudeAdapter implements ProviderAdapter {
             String url = EndpointValidator.resolveEndpointUrl(
                     config.getBaseUrl(), path, config.isAllowLocalCleartext());
 
-            JsonObject payload = buildMessagesPayload(request, modelId, temperature, maxTokens, stream);
+            ReasoningEffort effort = request.getReasoningEffortOverride() != null
+                    ? request.getReasoningEffortOverride()
+                    : config.getReasoningEffort();
+            JsonObject payload = buildMessagesPayload(request, modelId, temperature, maxTokens, stream, effort);
 
             Request.Builder reqBuilder = applyAnthropicHeaders(
                     new Request.Builder().url(url)
@@ -504,10 +520,40 @@ public final class AnthropicClaudeAdapter implements ProviderAdapter {
                                                   double temperature,
                                                   int maxTokens,
                                                   boolean stream) {
+        return buildMessagesPayload(request, modelId, temperature, maxTokens, stream,
+                request.getReasoningEffortOverride() != null
+                        ? request.getReasoningEffortOverride() : ReasoningEffort.DEFAULT);
+    }
+
+    public static JsonObject buildMessagesPayload(@NonNull AiChatRequest request,
+                                                  @NonNull String modelId,
+                                                  double temperature,
+                                                  int maxTokens,
+                                                  boolean stream,
+                                                  @NonNull ReasoningEffort effort) {
         JsonObject root = new JsonObject();
         root.addProperty("model", modelId);
-        root.addProperty("max_tokens", Math.max(1, maxTokens));
-        root.addProperty("temperature", Math.min(1.0, Math.max(0.0, temperature)));
+        int effectiveMax = Math.max(1, maxTokens);
+        int thinkingBudget = switch (effort) {
+            case LOW -> 1024;
+            case MEDIUM -> 4096;
+            case HIGH -> 8192;
+            default -> 0;
+        };
+        if (thinkingBudget > 0) {
+            if (effectiveMax <= thinkingBudget) {
+                effectiveMax = thinkingBudget + 1024;
+            }
+            JsonObject thinking = new JsonObject();
+            thinking.addProperty("type", "enabled");
+            thinking.addProperty("budget_tokens", thinkingBudget);
+            root.add("thinking", thinking);
+            // Anthropic requires temperature=1 when thinking is enabled
+            root.addProperty("temperature", 1.0);
+        } else {
+            root.addProperty("temperature", Math.min(1.0, Math.max(0.0, temperature)));
+        }
+        root.addProperty("max_tokens", effectiveMax);
         root.addProperty("stream", stream);
 
         StringBuilder systemBuf = new StringBuilder();

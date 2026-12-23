@@ -115,8 +115,31 @@ public final class OAuthPkceUtil {
             if ("https".equals(scheme) && !host.isEmpty() && uri.getRawUserInfo() == null) {
                 return true;
             }
-            return "http".equals(scheme)
-                    && ("127.0.0.1".equals(host) || "localhost".equals(host));
+            return isLoopbackCallbackUri(uri);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Checks whether a pasted/intercepted URL is a local loopback OAuth callback
+     * (http://127.0.0.1:<port>/... or http://localhost:<port>/...), matching OpenCode/CLI flows.
+     */
+    public static boolean isLoopbackCallbackUri(@NonNull URI uri) {
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+        return "http".equals(scheme)
+                && ("127.0.0.1".equals(host) || "localhost".equals(host) || "[::1]".equals(host))
+                && uri.getRawUserInfo() == null;
+    }
+
+    public static boolean isLoopbackCallbackString(@Nullable String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        try {
+            URI uri = new URI(rawUrl.trim());
+            if (!isLoopbackCallbackUri(uri)) return false;
+            Map<String, String> q = parseQueryParams(uri.getRawQuery());
+            return q.containsKey("code") || q.containsKey("state") || q.containsKey("error");
         } catch (URISyntaxException e) {
             return false;
         }
@@ -187,9 +210,11 @@ public final class OAuthPkceUtil {
                     "invalid_redirect", "Malformed OAuth callback URI");
         }
 
-        if (!equalsIgnoreCase(incoming.getScheme(), expected.getScheme())
-                || !equalsIgnoreCase(incoming.getHost(), expected.getHost())
-                || !equalsExact(incoming.getPath(), expected.getPath())) {
+        boolean matchesExpected = equalsIgnoreCase(incoming.getScheme(), expected.getScheme())
+                && equalsIgnoreCase(incoming.getHost(), expected.getHost())
+                && equalsExact(incoming.getPath(), expected.getPath());
+        boolean validLoopback = isLoopbackCallbackUri(incoming) && isLoopbackCallbackUri(expected);
+        if (!matchesExpected && !validLoopback) {
             return new CallbackParseResult(CallbackParseResult.Status.INVALID_REDIRECT, "",
                     "invalid_redirect", "Redirect URI does not match configured callback route");
         }

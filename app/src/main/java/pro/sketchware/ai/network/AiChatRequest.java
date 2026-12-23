@@ -9,9 +9,10 @@ import java.util.List;
 
 import pro.sketchware.ai.model.AiToolDefinition;
 import pro.sketchware.ai.model.ChatMessage;
+import pro.sketchware.ai.model.ReasoningEffort;
 
 /**
- * Immutable chat completion request payload sent to {@link OpenAiChatClient}.
+ * Immutable chat completion request payload sent across provider adapters.
  */
 public final class AiChatRequest {
 
@@ -21,6 +22,7 @@ public final class AiChatRequest {
     private final Double temperatureOverride;
     private final Integer maxTokensOverride;
     private final Boolean streamOverride;
+    private final ReasoningEffort reasoningEffortOverride;
 
     private AiChatRequest(Builder builder) {
         this.messages = Collections.unmodifiableList(new ArrayList<>(builder.messages));
@@ -29,6 +31,7 @@ public final class AiChatRequest {
         this.temperatureOverride = builder.temperatureOverride;
         this.maxTokensOverride = builder.maxTokensOverride;
         this.streamOverride = builder.streamOverride;
+        this.reasoningEffortOverride = builder.reasoningEffortOverride;
     }
 
     public List<ChatMessage> getMessages() {
@@ -59,6 +62,11 @@ public final class AiChatRequest {
         return streamOverride;
     }
 
+    @Nullable
+    public ReasoningEffort getReasoningEffortOverride() {
+        return reasoningEffortOverride;
+    }
+
     public static final class Builder {
         private List<ChatMessage> messages = new ArrayList<>();
         private List<AiToolDefinition> tools = new ArrayList<>();
@@ -66,6 +74,7 @@ public final class AiChatRequest {
         private Double temperatureOverride;
         private Integer maxTokensOverride;
         private Boolean streamOverride;
+        private ReasoningEffort reasoningEffortOverride;
 
         public Builder messages(@NonNull List<ChatMessage> messages) {
             this.messages = new ArrayList<>(messages);
@@ -95,6 +104,11 @@ public final class AiChatRequest {
 
         public Builder streamOverride(@Nullable Boolean streamOverride) {
             this.streamOverride = streamOverride;
+            return this;
+        }
+
+        public Builder reasoningEffortOverride(@Nullable ReasoningEffort reasoningEffortOverride) {
+            this.reasoningEffortOverride = reasoningEffortOverride;
             return this;
         }
 

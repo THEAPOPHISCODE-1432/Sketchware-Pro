@@ -74,6 +74,34 @@ public enum ProviderType {
             true,
             "Connects your verified GitHub account via official OAuth 2.0 Device Flow. Third-party apps cannot reuse VS Code's internal Copilot session endpoint; supply an official Azure AI Foundry / compatible URL for inference."
     ),
+    GITLAB(
+            "GitLab Account",
+            "GitLab",
+            "https://gitlab.com",
+            "",
+            "",
+            AuthType.BEARER_TOKEN,
+            "Authorization",
+            ProviderAuthMethod.OAUTH2_PKCE,
+            "",
+            true,
+            false,
+            "Connects your GitLab.com or self-hosted HTTPS GitLab instance via official OAuth 2.0 PKCE or Personal Access Token (api/read_user) using GitLab REST v4."
+    ),
+    ANTIGEM_BRIDGE(
+            "AntiGem Bridge",
+            "Bridge",
+            "http://127.0.0.1:1234",
+            "api/health",
+            "",
+            AuthType.BEARER_TOKEN,
+            "Authorization",
+            ProviderAuthMethod.BEARER_TOKEN,
+            "antigem-bridge",
+            false,
+            false,
+            "Optional HTTP connector for pairing Sketchware Pro with your running AntiGem agy_ide_bridge server on localhost:1234 or trusted remote HTTPS."
+    ),
     CUSTOM_COMPATIBLE(
             "Custom / Compatible API",
             "Custom",
@@ -190,6 +218,12 @@ public enum ProviderType {
             }
             if (lower.contains("api.github.com") || lower.contains("githubcopilot.com")) {
                 return GITHUB_COPILOT;
+            }
+            if (lower.contains("gitlab")) {
+                return GITLAB;
+            }
+            if (lower.contains(":1234/api")) {
+                return ANTIGEM_BRIDGE;
             }
         }
         return CUSTOM_COMPATIBLE;

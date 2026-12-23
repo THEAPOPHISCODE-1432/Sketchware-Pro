@@ -44,6 +44,7 @@ import pro.sketchware.ai.model.AiStudioSettings;
 import pro.sketchware.ai.model.AiToolDefinition;
 import pro.sketchware.ai.model.ChatConversation;
 import pro.sketchware.ai.model.ChatMessage;
+import pro.sketchware.ai.model.ReasoningEffort;
 import pro.sketchware.ai.model.ToolCallRequest;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
@@ -52,8 +53,11 @@ import pro.sketchware.ai.project.ProjectContextScanner;
 import pro.sketchware.ai.project.ProjectWorkspace;
 import pro.sketchware.ai.prompt.ProjectSummaryReader;
 import pro.sketchware.ai.prompt.PromptComposer;
+import pro.sketchware.ai.prompt.SlashCommand;
+import pro.sketchware.ai.prompt.SlashCommandRegistry;
 import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
+import pro.sketchware.ai.providers.SessionUsageTracker;
 import pro.sketchware.ai.tools.AgentToolLoopCoordinator;
 import pro.sketchware.databinding.FragmentAiChatBinding;
 import pro.sketchware.databinding.ItemChatMessageBinding;
@@ -79,10 +83,13 @@ public class AiChatFragment extends Fragment {
     private String projectId;
     @Nullable
     private String modelOverride;
+    @Nullable
+    private ReasoningEffort reasoningOverride;
     private boolean toolsEnabled = true;
 
     private AiProviderRepository providerRepository;
     private AIProviderManager providerManager;
+    private SlashCommandRegistry slashCommands;
     private ChatHistoryRepository historyRepository;
     private final AgentToolLoopCoordinator toolCoordinator = new AgentToolLoopCoordinator();
     private final McpConnectionManager mcpManager = McpConnectionManager.getInstance();
@@ -157,6 +164,7 @@ public class AiChatFragment extends Fragment {
         providerRepository = providerManager.getRepository();
         historyRepository = new ChatHistoryRepository(appContext);
         promptComposer = new PromptComposer(summarySource, new ProjectMemoryStore(appContext));
+        slashCommands = new SlashCommandRegistry(new AiProviderRepository.SharedPrefsConfigStorage(appContext));
 
         adapter = new ChatMessageAdapter(requireContext(), this::copyMessageToClipboard);
         LinearLayoutManager layoutManager = new LinearLayoutManager(requireContext());
@@ -251,6 +259,8 @@ public class AiChatFragment extends Fragment {
         binding.chipProvider.setOnClickListener(v -> showProviderPicker());
         binding.chipModel.setOnClickListener(v -> showModelOverrideDialog());
         binding.chipMode.setOnClickListener(v -> showModePicker());
+        binding.chipEffort.setOnClickListener(v -> showReasoningEffortPicker());
+        binding.chipSlash.setOnClickListener(v -> showSlashCommandPicker());
         binding.chipTools.setOnClickListener(v -> {
             if (isStreaming) return;
             toolsEnabled = !toolsEnabled;
@@ -321,6 +331,21 @@ public class AiChatFragment extends Fragment {
                 : AiGenerationMode.GENERAL_CHAT;
         binding.chipMode.setText(getString(R.string.ai_chat_mode_chip, mode.getDisplayName()));
 
+        ReasoningEffort effectiveEffort = reasoningOverride != null
+                ? reasoningOverride
+                : (active != null ? active.getReasoningEffort() : ReasoningEffort.DEFAULT);
+        binding.chipEffort.setText(getString(R.string.ai_chat_effort_chip, effectiveEffort.getDisplayName()));
+
+        if (active != null) {
+            String usageSummary = SessionUsageTracker.getInstance().formatCompactSummary(active.getId());
+            if (!usageSummary.isEmpty() && binding.contextStatusText.getText() != null) {
+                String baseCtx = projectId == null || projectId.trim().isEmpty()
+                        ? getString(R.string.ai_chat_global_context_on)
+                        : getString(R.string.ai_chat_project_context_on, projectId);
+                binding.contextStatusText.setText(baseCtx + "  •  " + usageSummary);
+            }
+        }
+
         boolean hasProject = projectId != null && !projectId.trim().isEmpty();
         binding.chipChatProject.setText(hasProject
                 ? getString(R.string.ai_studio_project_workspace, projectId)
@@ -340,6 +365,8 @@ public class AiChatFragment extends Fragment {
         binding.chipChatProject.setEnabled(controlsEnabled);
         binding.chipProvider.setEnabled(controlsEnabled);
         binding.chipMode.setEnabled(controlsEnabled);
+        binding.chipEffort.setEnabled(controlsEnabled);
+        binding.chipSlash.setEnabled(controlsEnabled);
         binding.chipTools.setEnabled(controlsEnabled);
         binding.chipHistory.setEnabled(controlsEnabled);
         binding.chipNewChat.setEnabled(controlsEnabled);
@@ -491,8 +518,22 @@ public class AiChatFragment extends Fragment {
             if (cancelFlag.get()) {
                 return;
             }
+            List<ChatMessage> preparedHistory = new ArrayList<>(workingHistory.size());
+            for (ChatMessage m : workingHistory) {
+                if (m.getRole() == ChatMessage.Role.USER) {
+                    String expanded = slashCommands.expandIfCommand(m.getContent());
+                    expanded = promptComposer.expandUserPrompt(settings, projectId, expanded);
+                    if (!expanded.equals(m.getContent())) {
+                        preparedHistory.add(m.toBuilder().content(expanded).build());
+                    } else {
+                        preparedHistory.add(m);
+                    }
+                } else {
+                    preparedHistory.add(m);
+                }
+            }
             List<ChatMessage> composed = promptComposer.composeMessages(
-                    settings, mode, projectId, workingHistory);
+                    settings, mode, projectId, preparedHistory);
             List<AiToolDefinition> tools = round < AgentToolLoopCoordinator.MAX_TOOL_ROUNDS
                     ? toolCoordinator.collectAvailableTools(toolsEnabled, projectId)
                     : Collections.emptyList();
@@ -507,6 +548,7 @@ public class AiChatFragment extends Fragment {
                     .temperatureOverride(provider.getTemperature())
                     .maxTokensOverride(provider.getMaxTokens())
                     .streamOverride(provider.isStreamingEnabled())
+                    .reasoningEffortOverride(reasoningOverride != null ? reasoningOverride : provider.getReasoningEffort())
                     .build();
 
             try {
@@ -818,10 +860,54 @@ public class AiChatFragment extends Fragment {
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     providerRepository.setActiveProvider(providers.get(which).getId());
                     modelOverride = null;
+                    reasoningOverride = null;
                     refreshControlChips();
                     dialog.dismiss();
                 })
                 .setNeutralButton(R.string.ai_providers_edit_btn, (d, w) -> navigateToProviders())
+                .setNegativeButton(R.string.ai_chat_cancel, null)
+                .show();
+    }
+
+    private void showReasoningEffortPicker() {
+        if (isStreaming) return;
+        ReasoningEffort[] values = ReasoningEffort.values();
+        String[] labels = new String[values.length];
+        ReasoningEffort current = reasoningOverride != null ? reasoningOverride : ReasoningEffort.DEFAULT;
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) {
+            labels[i] = values[i].getDisplayName();
+            if (values[i] == current) checked = i;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_chat_effort_dialog_title)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    reasoningOverride = values[which] == ReasoningEffort.DEFAULT ? null : values[which];
+                    refreshControlChips();
+                    d.dismiss();
+                })
+                .setNegativeButton(R.string.ai_chat_cancel, null)
+                .show();
+    }
+
+    private void showSlashCommandPicker() {
+        if (isStreaming) return;
+        List<SlashCommand> cmds = slashCommands.listCommands();
+        String[] labels = new String[cmds.size()];
+        for (int i = 0; i < cmds.size(); i++) {
+            SlashCommand c = cmds.get(i);
+            labels[i] = "/" + c.getName() + " — " + c.getDescription();
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_chat_slash_dialog_title)
+                .setItems(labels, (d, which) -> {
+                    String prefix = "/" + cmds.get(which).getName() + " ";
+                    String cur = binding.inputPrompt.getText() != null
+                            ? binding.inputPrompt.getText().toString() : "";
+                    String next = cur.trim().isEmpty() ? prefix : (prefix + cur);
+                    binding.inputPrompt.setText(next);
+                    binding.inputPrompt.setSelection(next.length());
+                })
                 .setNegativeButton(R.string.ai_chat_cancel, null)
                 .show();
     }

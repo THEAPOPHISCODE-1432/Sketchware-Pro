@@ -32,6 +32,7 @@ import pro.sketchware.ai.model.ChatMessage;
 import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.model.ProviderModelInfo;
 import pro.sketchware.ai.model.ProviderType;
+import pro.sketchware.ai.model.ReasoningEffort;
 import pro.sketchware.ai.model.ToolCallRequest;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
@@ -39,6 +40,7 @@ import pro.sketchware.ai.network.AiChatRequest;
 import pro.sketchware.ai.network.AiHttpHeaders;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.ai.providers.ErrorHandler;
+import pro.sketchware.ai.providers.ModelCapabilityInspector;
 import pro.sketchware.ai.providers.ProviderAdapter;
 import pro.sketchware.ai.providers.ProviderConnectionTester;
 import pro.sketchware.ai.providers.ProviderMetadata;
@@ -109,6 +111,28 @@ public final class OpenAiProviderAdapter implements ProviderAdapter {
                                                        @Nullable String credential,
                                                        @Nullable Map<String, String> customHeaders,
                                                        @NonNull OkHttpClient httpClient) {
+        if (!config.getModelsPath().isEmpty()) {
+            try {
+                AiProviderRepository.validateProvider(config, customHeaders);
+                String modelsUrl = EndpointValidator.resolveEndpointUrl(
+                        config.getBaseUrl(), config.getModelsPath(), config.isAllowLocalCleartext());
+                Request req = AiHttpHeaders.apply(
+                        new Request.Builder().url(modelsUrl).header("Accept", "application/json").get(),
+                        config, credential, customHeaders).build();
+                OkHttpClient client = httpClient.newBuilder()
+                        .connectTimeout(config.getTimeoutSeconds(), TimeUnit.SECONDS)
+                        .readTimeout(config.getTimeoutSeconds(), TimeUnit.SECONDS)
+                        .build();
+                try (Response resp = client.newCall(req).execute()) {
+                    String body = resp.body() != null ? resp.body().string() : "";
+                    if (resp.isSuccessful()) {
+                        List<ProviderModelInfo> inspected = ModelCapabilityInspector.inspectModels(body, providerType);
+                        if (!inspected.isEmpty()) return inspected;
+                    }
+                }
+            } catch (RuntimeException | IOException ignored) {
+            }
+        }
         ProviderConnectionTester.ConnectionResult probe =
                 testConnection(config, credential, customHeaders, httpClient);
         if (!probe.isSuccess() || probe.getDiscoveredModels().isEmpty()) {
@@ -164,7 +188,10 @@ public final class OpenAiProviderAdapter implements ProviderAdapter {
             String chatUrl = EndpointValidator.resolveEndpointUrl(
                     config.getBaseUrl(), config.getChatCompletionsPath(), config.isAllowLocalCleartext());
 
-            JsonObject payload = buildChatPayload(request, modelId, temperature, maxTokens, stream);
+            ReasoningEffort effort = request.getReasoningEffortOverride() != null
+                    ? request.getReasoningEffortOverride()
+                    : config.getReasoningEffort();
+            JsonObject payload = buildChatPayload(request, modelId, temperature, maxTokens, stream, effort);
             Request.Builder reqBuilder = new Request.Builder()
                     .url(chatUrl)
                     .header("Accept", stream ? "text/event-stream, application/json" : "application/json")
@@ -431,11 +458,25 @@ public final class OpenAiProviderAdapter implements ProviderAdapter {
                                               double temperature,
                                               int maxTokens,
                                               boolean stream) {
+        return buildChatPayload(request, modelId, temperature, maxTokens, stream,
+                request.getReasoningEffortOverride() != null
+                        ? request.getReasoningEffortOverride() : ReasoningEffort.DEFAULT);
+    }
+
+    public static JsonObject buildChatPayload(@NonNull AiChatRequest request,
+                                              @NonNull String modelId,
+                                              double temperature,
+                                              int maxTokens,
+                                              boolean stream,
+                                              @NonNull ReasoningEffort effort) {
         JsonObject root = new JsonObject();
         root.addProperty("model", modelId);
         root.addProperty("temperature", temperature);
         root.addProperty("max_tokens", maxTokens);
         root.addProperty("stream", stream);
+        if (effort != ReasoningEffort.DEFAULT && effort != ReasoningEffort.OFF) {
+            root.addProperty("reasoning_effort", effort.getApiValue());
+        }
 
         JsonArray msgs = new JsonArray();
         for (ChatMessage msg : request.getMessages()) {
