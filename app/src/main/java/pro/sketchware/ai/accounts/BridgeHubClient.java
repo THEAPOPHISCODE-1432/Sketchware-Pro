@@ -198,24 +198,22 @@ public final class BridgeHubClient {
 
     /**
      * Constructs AntiGem Bridge's 20-byte framed CSRF header name ({@code x-ag<12char>_9qx})
-     * matching {@code agy_ide_bridge/pkg/security/security.go#BuildFramedHeader}.
+     * matching {@code agy_ide_bridge/pkg/security/security.go#BuildFramedHeader} whenever the secret
+     * is a valid 12-character AntiGem CSRF token (or already framed). Returns {@code null} for
+     * Bearer/proxy secrets of other lengths so OkHttp never receives whitespace in HTTP header names.
      */
-    @NonNull
+    @Nullable
     public static String buildFramedHeaderName(@NonNull String rawToken) {
         String token = rawToken.trim();
         String lower = token.toLowerCase(java.util.Locale.ROOT);
-        if (lower.startsWith("x-ag") && lower.endsWith("_9qx") && token.length() == 20) {
+        if (lower.startsWith("x-ag") && lower.endsWith("_9qx") && token.length() == 20
+                && isValidHeaderTokenChars(token)) {
             return token;
         }
-        String framed;
-        if (token.length() > 12) {
-            framed = token.substring(0, 12);
-        } else if (token.length() < 12) {
-            framed = String.format(java.util.Locale.US, "%-12s", token);
-        } else {
-            framed = token;
+        if (token.length() == 12 && isValidHeaderTokenChars(token)) {
+            return "x-ag" + token + "_9qx";
         }
-        return "x-ag" + framed + "_9qx";
+        return null;
     }
 
     public static void applyBridgeAuthHeaders(@NonNull Request.Builder rb, @Nullable String token) {
@@ -223,10 +221,24 @@ public final class BridgeHubClient {
             return;
         }
         String trimmed = token.trim();
-        rb.header(buildFramedHeaderName(trimmed), "true");
-        if (!trimmed.toLowerCase(java.util.Locale.ROOT).startsWith("x-ag") && trimmed.length() > 12) {
+        String framedHeader = buildFramedHeaderName(trimmed);
+        if (framedHeader != null) {
+            rb.header(framedHeader, "true");
+        } else {
             rb.header("Authorization", "Bearer " + trimmed);
         }
+    }
+
+    private static boolean isValidHeaderTokenChars(@NonNull String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= '0' && c <= '9')
+                    || (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || c == '_' || c == '-';
+            if (!ok) return false;
+        }
+        return true;
     }
 
     @NonNull

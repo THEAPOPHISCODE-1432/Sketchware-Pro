@@ -47,6 +47,7 @@ import pro.sketchware.ai.security.SecureCredentialStore;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class Phase2AgentHubAndBridgeTest {
@@ -160,14 +161,14 @@ public class Phase2AgentHubAndBridgeTest {
 
             RecordedRequest req1 = server.takeRequest(2, TimeUnit.SECONDS);
             assertEquals("/api/status", req1.getTarget());
-            assertEquals("true", req1.getHeaders().get(BridgeHubClient.buildFramedHeaderName("tok")));
+            assertEquals("Bearer tok", req1.getHeaders().get("Authorization"));
         }
     }
 
     @Test
     public void bridgeHubClient_buildsFramedHeaders_detects401WithHealth_andAutoScans() throws Exception {
         assertEquals("x-agabcdef123456_9qx", BridgeHubClient.buildFramedHeaderName("abcdef123456"));
-        assertEquals("x-agtok         _9qx", BridgeHubClient.buildFramedHeaderName("tok"));
+        assertNull(BridgeHubClient.buildFramedHeaderName("tok"));
         assertEquals("x-agabcdef123456_9qx", BridgeHubClient.buildFramedHeaderName("x-agabcdef123456_9qx"));
 
         try (MockWebServer server = new MockWebServer()) {
@@ -197,6 +198,12 @@ public class Phase2AgentHubAndBridgeTest {
             assertTrue(scan.status.reachable);
             assertFalse(scan.status.authRequired);
             assertTrue(scan.status.hubActive);
+
+            // Consume the first 2 probe requests, then verify 3rd request carried AntiGem's framed header
+            server.takeRequest(1, TimeUnit.SECONDS);
+            server.takeRequest(1, TimeUnit.SECONDS);
+            RecordedRequest authedReq = server.takeRequest(1, TimeUnit.SECONDS);
+            assertEquals("true", authedReq.getHeaders().get("x-agabcdef123456_9qx"));
         }
     }
 
