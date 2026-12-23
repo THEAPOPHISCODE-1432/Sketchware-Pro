@@ -21,8 +21,8 @@
     <string name="ai_studio_nav_build_desc">Compile APKs/AABs via ProjectBuilder, inspect logs, diagnose errors and auto-fix issues.</string>
     <string name="ai_studio_nav_mcp">MCP Servers</string>
     <string name="ai_studio_nav_mcp_desc">Connect Model Context Protocol servers, discover tools/resources/prompts with explicit approval.</string>
-    <string name="ai_studio_nav_providers">AI Providers</string>
-    <string name="ai_studio_nav_providers_desc">Configure OpenAI-compatible and Custom URL endpoints secured with Android Keystore.</string>
+    <string name="ai_studio_nav_providers">AI Accounts</string>
+    <string name="ai_studio_nav_providers_desc">Connect Google Gemini, Antigravity, Anthropic Claude, OpenAI, GitHub / Copilot, and Custom APIs securely.</string>
     <string name="ai_studio_nav_settings">Settings</string>
     <string name="ai_studio_nav_settings_desc">Customize system prompt, instructions, defaults and safety guardrails.</string>
 
@@ -324,4 +324,52 @@
     <string name="ai_chat_mcp_approval_title">Approve Remote MCP Tool Call?</string>
     <string name="ai_chat_mcp_approve">Approve &amp; Run</string>
     <string name="ai_chat_mcp_decline">Decline</string>
+
+    <!-- Multi-AI Account Manager & Direct Provider Integration -->
+    <string name="ai_accounts_hero_title">Multi-AI Accounts &amp; Direct Auth</string>
+    <string name="ai_accounts_hero_sub">Official OAuth 2.0 PKCE, GitHub Device Flow &amp; Android Keystore AES-256-GCM credentials</string>
+    <string name="ai_accounts_connected_section">Connected Accounts</string>
+    <string name="ai_accounts_available_section">Available Official Providers</string>
+    <string name="ai_accounts_connect">Connect</string>
+    <string name="ai_accounts_disconnect">Disconnect</string>
+    <string name="ai_accounts_refresh_auth">Refresh Auth</string>
+    <string name="ai_accounts_diagnostics">Diagnostics</string>
+    <string name="ai_accounts_model_btn">Model: %1$s</string>
+    <string name="ai_accounts_empty_connected">No accounts connected yet. Choose a provider below to sign in or add an API key.</string>
+    <string name="ai_accounts_disconnect_title">Disconnect AI Account?</string>
+    <string name="ai_accounts_disconnect_msg">Clear encrypted Keystore access/refresh tokens for \"%1$s\"?</string>
+    <string name="ai_accounts_disconnect_keep">Clear Tokens Only</string>
+    <string name="ai_accounts_disconnect_delete">Disconnect &amp; Delete</string>
+    <string name="ai_accounts_disconnected">Account disconnected and Keystore tokens cleared</string>
+    <string name="ai_accounts_auth_method_hint">Provider &amp; Auth Flow</string>
+    <string name="ai_accounts_family_hint">AI Provider Family</string>
+    <string name="ai_accounts_oauth_client_id_hint">OAuth App Client ID (Public Client)</string>
+    <string name="ai_accounts_oauth_scopes_hint">OAuth Scopes</string>
+    <string name="ai_accounts_oauth_auth_url_hint">Authorization Endpoint (HTTPS)</string>
+    <string name="ai_accounts_oauth_token_url_hint">Token Endpoint (HTTPS)</string>
+    <string name="ai_accounts_oauth_redirect_hint">Verified Deep-Link Redirect URI</string>
+    <string name="ai_accounts_gcp_project_hint">Google Cloud Project ID (optional x-goog-user-project)</string>
+    <string name="ai_accounts_label_hint">Account Identifier / Label (optional)</string>
+    <string name="ai_accounts_connect_pkce_btn">Authorize in Browser (PKCE)</string>
+    <string name="ai_accounts_connect_device_btn">Sign in with GitHub Device Flow</string>
+    <string name="ai_accounts_device_title">GitHub Device Authorization</string>
+    <string name="ai_accounts_device_instructions">Enter this one-time verification code on GitHub after tapping Open Verification Page:</string>
+    <string name="ai_accounts_device_copy_open">Copy Code &amp; Open GitHub</string>
+    <string name="ai_accounts_device_waiting">Waiting for GitHub authorization confirmation...</string>
+    <string name="ai_accounts_refreshed">Authentication refreshed successfully</string>
+    <string name="ai_accounts_refresh_unsupported">This provider uses static API credentials. Edit key to update.</string>
+    <string name="ai_accounts_pkce_waiting">Waiting for browser callback on pro.sketchware://oauth/callback...</string>
+    <string name="ai_accounts_pkce_launch_failed">Could not launch secure browser/Custom Tab. Check installed browser apps.</string>
+    <string name="ai_accounts_status_summary">%1$d connected · %2$d attention needed · %3$s</string>
+    <string name="ai_accounts_summary_none_active">No active provider</string>
+    <string name="ai_accounts_fallback_title">Switch to Authorized Fallback Provider?</string>
+    <string name="ai_accounts_fallback_msg">Primary provider \"%1$s\" failed:\n%2$s\n\nConfirm switching to \"%3$s\"? Project context will only be forwarded after confirmation.</string>
+    <string name="ai_accounts_fallback_confirm">Switch &amp; Retry</string>
+    <string name="ai_settings_provider_routing_section">Provider Routing &amp; Fallback Policy</string>
+    <string name="ai_settings_selection_mode_hint">Provider Selection Mode</string>
+    <string name="ai_settings_allow_fallback">Allow explicit fallback to backup provider on error</string>
+    <string name="ai_settings_confirm_fallback">Always require confirmation before switching providers</string>
+    <string name="ai_settings_fallback_order_btn">Configure Fallback Order</string>
+    <string name="ai_settings_fallback_order_summary">Authorized fallbacks: %1$s</string>
+    <string name="ai_settings_fallback_none">None selected</string>
 </resources>

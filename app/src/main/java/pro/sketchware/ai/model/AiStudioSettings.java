@@ -19,6 +19,10 @@ public final class AiStudioSettings {
     private final boolean streamingByDefault;
     private final boolean autoBackupBeforeEdit;
     private final boolean requireApprovalBeforeEdit;
+    private final String providerSelectionMode;
+    private final boolean allowProviderFallback;
+    private final boolean requireFallbackConfirmation;
+    private final java.util.List<String> fallbackProviderIds;
 
     private AiStudioSettings(Builder builder) {
         this.activeProviderId = builder.activeProviderId;
@@ -30,6 +34,11 @@ public final class AiStudioSettings {
         this.streamingByDefault = builder.streamingByDefault;
         this.autoBackupBeforeEdit = builder.autoBackupBeforeEdit;
         this.requireApprovalBeforeEdit = builder.requireApprovalBeforeEdit;
+        this.providerSelectionMode = builder.providerSelectionMode;
+        this.allowProviderFallback = builder.allowProviderFallback;
+        this.requireFallbackConfirmation = builder.requireFallbackConfirmation;
+        this.fallbackProviderIds = java.util.Collections.unmodifiableList(
+                new java.util.ArrayList<>(builder.fallbackProviderIds));
     }
 
     public static AiStudioSettings defaults() {
@@ -72,6 +81,25 @@ public final class AiStudioSettings {
         return requireApprovalBeforeEdit;
     }
 
+    public String getProviderSelectionMode() {
+        return providerSelectionMode != null && !providerSelectionMode.isEmpty()
+                ? providerSelectionMode : "MANUAL";
+    }
+
+    public boolean isAllowProviderFallback() {
+        return allowProviderFallback;
+    }
+
+    public boolean isRequireFallbackConfirmation() {
+        return requireFallbackConfirmation;
+    }
+
+    public java.util.List<String> getFallbackProviderIds() {
+        return fallbackProviderIds != null
+                ? fallbackProviderIds
+                : java.util.Collections.emptyList();
+    }
+
     public Builder toBuilder() {
         return new Builder(this);
     }
@@ -86,6 +114,10 @@ public final class AiStudioSettings {
         private boolean streamingByDefault = true;
         private boolean autoBackupBeforeEdit = true;
         private boolean requireApprovalBeforeEdit = true;
+        private String providerSelectionMode = "MANUAL";
+        private boolean allowProviderFallback = false;
+        private boolean requireFallbackConfirmation = true;
+        private java.util.List<String> fallbackProviderIds = new java.util.ArrayList<>();
 
         public Builder() {
         }
@@ -100,6 +132,10 @@ public final class AiStudioSettings {
             this.streamingByDefault = source.streamingByDefault;
             this.autoBackupBeforeEdit = source.autoBackupBeforeEdit;
             this.requireApprovalBeforeEdit = source.requireApprovalBeforeEdit;
+            this.providerSelectionMode = source.getProviderSelectionMode();
+            this.allowProviderFallback = source.allowProviderFallback;
+            this.requireFallbackConfirmation = source.requireFallbackConfirmation;
+            this.fallbackProviderIds = new java.util.ArrayList<>(source.getFallbackProviderIds());
         }
 
         public Builder activeProviderId(String activeProviderId) {
@@ -144,6 +180,28 @@ public final class AiStudioSettings {
 
         public Builder requireApprovalBeforeEdit(boolean requireApprovalBeforeEdit) {
             this.requireApprovalBeforeEdit = requireApprovalBeforeEdit;
+            return this;
+        }
+
+        public Builder providerSelectionMode(String providerSelectionMode) {
+            this.providerSelectionMode = providerSelectionMode != null ? providerSelectionMode.trim() : "MANUAL";
+            return this;
+        }
+
+        public Builder allowProviderFallback(boolean allowProviderFallback) {
+            this.allowProviderFallback = allowProviderFallback;
+            return this;
+        }
+
+        public Builder requireFallbackConfirmation(boolean requireFallbackConfirmation) {
+            this.requireFallbackConfirmation = requireFallbackConfirmation;
+            return this;
+        }
+
+        public Builder fallbackProviderIds(java.util.List<String> fallbackProviderIds) {
+            this.fallbackProviderIds = fallbackProviderIds != null
+                    ? new java.util.ArrayList<>(fallbackProviderIds)
+                    : new java.util.ArrayList<>();
             return this;
         }
 

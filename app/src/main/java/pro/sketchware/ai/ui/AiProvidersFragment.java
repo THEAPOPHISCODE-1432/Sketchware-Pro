@@ -7,13 +7,16 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,24 +24,33 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import pro.sketchware.R;
+import pro.sketchware.ai.auth.AuthenticationManager;
+import pro.sketchware.ai.auth.OAuthCallbackDispatcher;
+import pro.sketchware.ai.model.AccountSession;
 import pro.sketchware.ai.model.AiProviderConfig;
-import pro.sketchware.ai.model.ProviderPreset;
-import pro.sketchware.ai.providers.AiProviderRepository;
+import pro.sketchware.ai.model.ProviderAuthMethod;
+import pro.sketchware.ai.model.ProviderConnectionStatus;
+import pro.sketchware.ai.model.ProviderModelInfo;
+import pro.sketchware.ai.model.ProviderType;
+import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.ProviderConnectionTester;
+import pro.sketchware.ai.providers.ProviderMetadata;
 import pro.sketchware.databinding.FragmentAiProvidersBinding;
 import pro.sketchware.databinding.ItemAiProviderBinding;
+import pro.sketchware.databinding.ItemAvailableProviderBinding;
 import pro.sketchware.utility.SketchwareUtil;
-import pro.sketchware.utility.ThemeUtils;
 
 /**
- * Manages configured OpenAI-compatible and Custom URL AI providers with Keystore-backed credentials.
+ * Multi-AI Account Manager dashboard displaying connected AI accounts with Keystore-protected
+ * credentials, OAuth PKCE & GitHub Device Flow status, model pickers, connection diagnostics,
+ * and available official provider presets in a Dark Neon Workbench theme.
  */
-public class AiProvidersFragment extends Fragment {
+public class AiProvidersFragment extends Fragment implements OAuthCallbackDispatcher.CallbackListener {
 
     private FragmentAiProvidersBinding binding;
-    private AiProviderRepository repository;
-    private ProviderAdapter adapter;
-    private final ProviderConnectionTester connectionTester = new ProviderConnectionTester();
+    private AIProviderManager providerManager;
+    private ConnectedAccountAdapter connectedAdapter;
+    private AvailableProviderAdapter availableAdapter;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Map<String, ProviderConnectionTester.ConnectionResult> testResults = new HashMap<>();
 
@@ -54,11 +66,18 @@ public class AiProvidersFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        repository = new AiProviderRepository(requireContext());
-        adapter = new ProviderAdapter();
+        providerManager = new AIProviderManager(requireContext());
+
+        connectedAdapter = new ConnectedAccountAdapter();
         binding.providersRecycler.setLayoutManager(new LinearLayoutManager(requireContext()));
-        binding.providersRecycler.setAdapter(adapter);
-        binding.addProviderFab.setOnClickListener(v -> openEditor(null));
+        binding.providersRecycler.setAdapter(connectedAdapter);
+
+        availableAdapter = new AvailableProviderAdapter();
+        binding.availableProvidersRecycler.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.availableProvidersRecycler.setAdapter(availableAdapter);
+        availableAdapter.submit(providerManager.listAvailableProviders());
+
+        binding.addProviderFab.setOnClickListener(v -> openEditor(null, null));
 
         getChildFragmentManager().setFragmentResultListener(
                 ProviderEditorBottomSheet.RESULT_KEY,
@@ -66,6 +85,20 @@ public class AiProvidersFragment extends Fragment {
                 (requestKey, bundle) -> refreshList()
         );
         refreshList();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        OAuthCallbackDispatcher.setListener(this);
+        consumePendingOAuthCallback();
+        refreshList();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        OAuthCallbackDispatcher.setListener(null);
     }
 
     @Override
@@ -80,27 +113,88 @@ public class AiProvidersFragment extends Fragment {
         executor.shutdownNow();
     }
 
-    private void refreshList() {
-        if (binding == null) return;
-        List<AiProviderConfig> providers = repository.listProviders();
-        AiProviderConfig active = repository.getActiveProvider();
-        String activeId = active != null ? active.getId() : "";
-        binding.emptyCard.setVisibility(providers.isEmpty() ? View.VISIBLE : View.GONE);
-        adapter.submit(providers, activeId);
+    @Override
+    public void onOAuthCallbackReceived(@NonNull String callbackUri) {
+        if (!isAdded()) return;
+        requireActivity().runOnUiThread(this::consumePendingOAuthCallback);
     }
 
-    private void openEditor(@Nullable String providerId) {
-        ProviderEditorBottomSheet.newInstance(providerId)
+    private void consumePendingOAuthCallback() {
+        if (!isAdded()) return;
+        String callbackUri = OAuthCallbackDispatcher.consumePendingCallback(requireContext());
+        if (callbackUri == null || callbackUri.isEmpty()) return;
+
+        OAuthCallbackDispatcher.PendingTransaction tx =
+                OAuthCallbackDispatcher.getPendingTransaction(requireContext());
+        OAuthCallbackDispatcher.clearPendingTransaction(requireContext());
+        if (tx == null) {
+            SketchwareUtil.toastError("OAuth callback received without an active login session.");
+            return;
+        }
+
+        SketchwareUtil.toast("Completing OAuth 2.0 PKCE token exchange...");
+        executor.execute(() -> {
+            AuthenticationManager.AuthFlowOutcome outcome =
+                    providerManager.getAuthenticationManager().completePkceCallback(
+                            tx.draftConfig, callbackUri, tx.state, tx.codeVerifier, null);
+            if (!isAdded()) return;
+            requireActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
+                if (outcome.isSuccess()) {
+                    SketchwareUtil.toast(outcome.getMessage());
+                    refreshList();
+                } else {
+                    SketchwareUtil.toastError(outcome.getMessage());
+                }
+            });
+        });
+    }
+
+    private void refreshList() {
+        if (binding == null) return;
+        List<AIProviderManager.ManagedAccountItem> accounts = providerManager.listManagedAccounts();
+        binding.emptyCard.setVisibility(accounts.isEmpty() ? View.VISIBLE : View.GONE);
+        connectedAdapter.submit(accounts);
+
+        int connectedCount = 0;
+        int attentionCount = 0;
+        String activeName = getString(R.string.ai_accounts_summary_none_active);
+        for (AIProviderManager.ManagedAccountItem item : accounts) {
+            ProviderConnectionStatus status = item.getSession().getStatus();
+            if (status == ProviderConnectionStatus.ACTIVE || status == ProviderConnectionStatus.CONNECTED) {
+                connectedCount++;
+            } else if (status == ProviderConnectionStatus.EXPIRED
+                    || status == ProviderConnectionStatus.ERROR
+                    || status == ProviderConnectionStatus.AUTH_REQUIRED) {
+                attentionCount++;
+            }
+            if (item.isActive()) {
+                activeName = item.getConfig().getName();
+            }
+        }
+        binding.accountsSummaryBar.setText(getString(
+                R.string.ai_accounts_status_summary, connectedCount, attentionCount, activeName));
+    }
+
+    private void openEditor(@Nullable String providerId, @Nullable ProviderType presetType) {
+        ProviderEditorBottomSheet.newInstance(providerId, presetType)
                 .show(getChildFragmentManager(), "provider_editor");
     }
 
-    private void confirmDelete(@NonNull AiProviderConfig provider) {
+    private void confirmDisconnect(@NonNull AIProviderManager.ManagedAccountItem item) {
+        AiProviderConfig provider = item.getConfig();
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.ai_providers_delete_confirm_title)
-                .setMessage(getString(R.string.ai_providers_delete_confirm_msg, provider.getName()))
+                .setTitle(R.string.ai_accounts_disconnect_title)
+                .setMessage(getString(R.string.ai_accounts_disconnect_msg, provider.getName()))
+                .setNeutralButton(R.string.ai_accounts_disconnect_keep, (d, w) -> {
+                    providerManager.disconnectAccount(provider.getId(), false);
+                    testResults.remove(provider.getId());
+                    SketchwareUtil.toast(getString(R.string.ai_accounts_disconnected));
+                    refreshList();
+                })
                 .setNegativeButton(R.string.common_word_cancel, null)
-                .setPositiveButton(R.string.ai_providers_delete, (d, w) -> {
-                    repository.deleteProvider(provider.getId());
+                .setPositiveButton(R.string.ai_accounts_disconnect_delete, (d, w) -> {
+                    providerManager.disconnectAccount(provider.getId(), true);
                     testResults.remove(provider.getId());
                     SketchwareUtil.toast(getString(R.string.ai_providers_deleted));
                     refreshList();
@@ -108,30 +202,136 @@ public class AiProvidersFragment extends Fragment {
                 .show();
     }
 
-    private void runConnectionTest(@NonNull AiProviderConfig provider) {
-        String apiKey = repository.getApiKey(provider.getId());
-        Map<String, String> customHeaders = repository.getCustomHeaders(provider);
+    private void runConnectionDiagnostics(@NonNull AiProviderConfig provider) {
         SketchwareUtil.toast(getString(R.string.ai_providers_testing));
         executor.execute(() -> {
             ProviderConnectionTester.ConnectionResult result =
-                    connectionTester.testConnection(provider, apiKey, customHeaders);
+                    providerManager.testProviderConnection(provider);
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
                 if (binding == null || !isAdded()) return;
                 testResults.put(provider.getId(), result);
-                adapter.notifyDataSetChanged();
+                refreshList();
+                showDiagnosticsDialog(provider, result);
             });
         });
     }
 
-    private class ProviderAdapter extends RecyclerView.Adapter<ProviderAdapter.ViewHolder> {
-        private final List<AiProviderConfig> items = new ArrayList<>();
-        private String activeId = "";
+    private void showDiagnosticsDialog(@NonNull AiProviderConfig config,
+                                       @NonNull ProviderConnectionTester.ConnectionResult result) {
+        AccountSession session = providerManager.getAuthenticationManager().getSession(config.getId());
+        StringBuilder details = new StringBuilder();
+        details.append("Provider: ").append(config.getProviderType().getDisplayName()).append('\n');
+        details.append("Auth Flow: ").append(config.getAuthMethod().getDisplayName()).append('\n');
+        if (!session.getAccountIdentifier().isEmpty()) {
+            details.append("Account: ").append(session.getAccountIdentifier()).append('\n');
+        }
+        details.append("Endpoint: ").append(config.getBaseUrl()).append('\n');
+        details.append("Status: ").append(result.isSuccess() ? "Healthy" : "Failed")
+                .append(" (HTTP ").append(result.getHttpCode()).append(", ")
+                .append(result.getLatencyMs()).append(" ms)\n");
+        if (session.getTokenExpiresAtMs() > 0L) {
+            details.append("Token Expires: ")
+                    .append(DateFormat.getDateTimeInstance().format(new Date(session.getTokenExpiresAtMs())))
+                    .append('\n');
+        }
+        details.append("\nDiagnostic Message:\n").append(result.getMessage()).append('\n');
+        if (!result.getDiscoveredModels().isEmpty()) {
+            details.append("\nDiscovered Models (").append(result.getDiscoveredModels().size()).append("):\n");
+            int limit = Math.min(12, result.getDiscoveredModels().size());
+            for (int i = 0; i < limit; i++) {
+                details.append("• ").append(result.getDiscoveredModels().get(i)).append('\n');
+            }
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_accounts_diagnostics)
+                .setMessage(details.toString())
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
 
-        void submit(List<AiProviderConfig> providers, String activeProviderId) {
+    private void refreshAuthentication(@NonNull AiProviderConfig provider) {
+        if (!provider.getAuthMethod().isOAuthBased()) {
+            SketchwareUtil.toast(getString(R.string.ai_accounts_refresh_unsupported));
+            openEditor(provider.getId(), null);
+            return;
+        }
+        if (!providerManager.getCredentialStore().hasOAuthRefreshToken(provider.getId())) {
+            SketchwareUtil.toast("Opening sign-in options to renew session...");
+            openEditor(provider.getId(), null);
+            return;
+        }
+        SketchwareUtil.toast("Refreshing OAuth 2.0 session...");
+        executor.execute(() -> {
+            AuthenticationManager.AuthFlowOutcome res = providerManager.refreshAuthentication(provider);
+            if (!isAdded()) return;
+            requireActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
+                if (res.isSuccess()) {
+                    SketchwareUtil.toast(getString(R.string.ai_accounts_refreshed));
+                    refreshList();
+                } else {
+                    SketchwareUtil.toastError(res.getMessage());
+                    refreshList();
+                }
+            });
+        });
+    }
+
+    private void showModelPicker(@NonNull AIProviderManager.ManagedAccountItem item) {
+        AiProviderConfig cfg = item.getConfig();
+        List<ProviderModelInfo> models = item.getAvailableModels();
+        if (models.isEmpty()) {
+            openEditor(cfg.getId(), null);
+            return;
+        }
+        String[] labels = new String[models.size()];
+        int checked = -1;
+        for (int i = 0; i < models.size(); i++) {
+            ProviderModelInfo m = models.get(i);
+            labels[i] = m.getDisplayName().equals(m.getId())
+                    ? m.getId()
+                    : (m.getDisplayName() + " (" + m.getId() + ")");
+            if (m.getId().equals(cfg.getModelId())) {
+                checked = i;
+            }
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_providers_pick_model)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    String pickedId = models.get(which).getId();
+                    AiProviderConfig updated = cfg.toBuilder().modelId(pickedId).build();
+                    providerManager.getRepository().saveProvider(updated, null, false, null);
+                    SketchwareUtil.toast("Model set to " + pickedId);
+                    refreshList();
+                    d.dismiss();
+                })
+                .setNeutralButton(R.string.ai_providers_fetch_models, (d, w) -> {
+                    SketchwareUtil.toast("Fetching live server models...");
+                    executor.execute(() -> {
+                        List<ProviderModelInfo> fetched = providerManager.fetchAndCacheModels(cfg);
+                        if (!isAdded()) return;
+                        requireActivity().runOnUiThread(() -> {
+                            if (!isAdded()) return;
+                            if (fetched.isEmpty()) {
+                                SketchwareUtil.toastError(getString(R.string.ai_providers_no_models_found));
+                            } else {
+                                SketchwareUtil.toast("Discovered " + fetched.size() + " model(s)");
+                                refreshList();
+                            }
+                        });
+                    });
+                })
+                .setNegativeButton(R.string.ai_chat_cancel, null)
+                .show();
+    }
+
+    private class ConnectedAccountAdapter extends RecyclerView.Adapter<ConnectedAccountAdapter.ViewHolder> {
+        private final List<AIProviderManager.ManagedAccountItem> items = new ArrayList<>();
+
+        void submit(List<AIProviderManager.ManagedAccountItem> list) {
             items.clear();
-            items.addAll(providers);
-            activeId = activeProviderId != null ? activeProviderId : "";
+            items.addAll(list);
             notifyDataSetChanged();
         }
 
@@ -145,56 +345,112 @@ public class AiProvidersFragment extends Fragment {
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            AiProviderConfig item = items.get(position);
-            boolean isActive = item.getId().equals(activeId);
-            holder.binding.providerName.setText(item.getName());
-            holder.binding.providerPresetChip.setText(
-                    item.getPreset() == ProviderPreset.CUSTOM_URL
-                            ? R.string.ai_providers_preset_custom
-                            : R.string.ai_providers_preset_openai
-            );
-            holder.binding.providerActiveChip.setVisibility(isActive ? View.VISIBLE : View.GONE);
-            holder.binding.providerUrl.setText(item.getBaseUrl());
+            AIProviderManager.ManagedAccountItem item = items.get(position);
+            AiProviderConfig cfg = item.getConfig();
+            AccountSession session = item.getSession();
+            ProviderConnectionStatus status = session.getStatus();
 
-            String modelText = item.getModelId().isEmpty() ? "-" : item.getModelId();
-            holder.binding.providerMeta.setText(
-                    modelText + " • " + item.getAuthType().name()
-                            + " • temp " + item.getTemperature()
-                            + " • " + item.getTimeoutSeconds() + "s"
-            );
+            holder.binding.providerLogo.setImageResource(item.getMetadata().getIconResId());
+            holder.binding.providerName.setText(cfg.getName());
+            String identifier = !session.getAccountIdentifier().isEmpty()
+                    ? session.getAccountIdentifier()
+                    : (!cfg.getAccountLabel().isEmpty() ? cfg.getAccountLabel() : cfg.getProviderType().getDisplayName());
+            holder.binding.providerAccountIdentifier.setText(identifier);
 
-            String masked = repository.getMaskedApiKey(item.getId());
-            if (!item.getAuthType().requiresSecret()) {
+            // Neon Status Card & Pill Coloring (Light Blue = Active, Light Green = Connected, Light Red = Attention)
+            int cardBg;
+            int badgeBg;
+            int badgeTextColor;
+            switch (status) {
+                case ACTIVE -> {
+                    cardBg = R.drawable.bg_neon_card_blue;
+                    badgeBg = R.drawable.bg_neon_pill_blue;
+                    badgeTextColor = R.color.ai_neon_blue;
+                }
+                case CONNECTED -> {
+                    cardBg = R.drawable.bg_neon_card_green;
+                    badgeBg = R.drawable.bg_neon_pill_green;
+                    badgeTextColor = R.color.ai_neon_green;
+                }
+                case EXPIRED, ERROR, AUTH_REQUIRED -> {
+                    cardBg = R.drawable.bg_neon_card_red;
+                    badgeBg = R.drawable.bg_neon_pill_red;
+                    badgeTextColor = R.color.ai_neon_red;
+                }
+                default -> {
+                    cardBg = R.drawable.bg_neon_card_surface;
+                    badgeBg = R.drawable.bg_neon_pill_blue;
+                    badgeTextColor = R.color.ai_neon_text_secondary;
+                }
+            }
+            holder.binding.cardRoot.setBackgroundResource(cardBg);
+            holder.binding.providerStatusBadge.setBackgroundResource(badgeBg);
+            holder.binding.providerStatusBadge.setTextColor(
+                    ContextCompat.getColor(holder.itemView.getContext(), badgeTextColor));
+            holder.binding.providerStatusBadge.setText(status.getLabel());
+
+            holder.binding.providerPresetChip.setText(cfg.getProviderType().getShortTag());
+            holder.binding.providerAuthChip.setText(cfg.getAuthMethod().getDisplayName());
+            holder.binding.providerUrl.setText(cfg.getBaseUrl());
+
+            String masked = item.getMaskedCredential();
+            if (cfg.getAuthMethod() == ProviderAuthMethod.NONE) {
                 holder.binding.providerSecretStatus.setText(R.string.ai_providers_auth_none_label);
+                holder.binding.providerSecretStatus.setTextColor(
+                        ContextCompat.getColor(holder.itemView.getContext(), R.color.ai_neon_text_secondary));
             } else if (!masked.isEmpty()) {
+                String expiryNote = session.getTokenExpiresAtMs() > 0L
+                        ? " • exp " + DateFormat.getTimeInstance(DateFormat.SHORT)
+                                .format(new Date(session.getTokenExpiresAtMs()))
+                        : "";
                 holder.binding.providerSecretStatus.setText(
-                        getString(R.string.ai_providers_key_saved, masked));
+                        getString(R.string.ai_providers_key_saved, masked) + expiryNote);
+                holder.binding.providerSecretStatus.setTextColor(ContextCompat.getColor(
+                        holder.itemView.getContext(),
+                        status == ProviderConnectionStatus.EXPIRED ? R.color.ai_neon_red : R.color.ai_neon_green));
             } else {
                 holder.binding.providerSecretStatus.setText(R.string.ai_providers_key_missing);
+                holder.binding.providerSecretStatus.setTextColor(
+                        ContextCompat.getColor(holder.itemView.getContext(), R.color.ai_neon_red));
             }
 
-            ProviderConnectionTester.ConnectionResult result = testResults.get(item.getId());
+            ProviderConnectionTester.ConnectionResult result = testResults.get(cfg.getId());
             if (result != null) {
                 holder.binding.providerTestStatus.setVisibility(View.VISIBLE);
                 holder.binding.providerTestStatus.setText(
                         result.getMessage() + " (" + result.getLatencyMs() + " ms)");
-                holder.binding.providerTestStatus.setTextColor(ThemeUtils.getColor(
-                        holder.itemView,
-                        result.isSuccess() ? R.attr.colorPrimary : R.attr.colorError
-                ));
+                holder.binding.providerTestStatus.setTextColor(ContextCompat.getColor(
+                        holder.itemView.getContext(),
+                        result.isSuccess() ? R.color.ai_neon_green : R.color.ai_neon_red));
+            } else if (!session.getStatusMessage().isEmpty()
+                    && (status == ProviderConnectionStatus.ERROR || status == ProviderConnectionStatus.EXPIRED)) {
+                holder.binding.providerTestStatus.setVisibility(View.VISIBLE);
+                holder.binding.providerTestStatus.setText(session.getStatusMessage());
+                holder.binding.providerTestStatus.setTextColor(
+                        ContextCompat.getColor(holder.itemView.getContext(), R.color.ai_neon_red));
             } else {
                 holder.binding.providerTestStatus.setVisibility(View.GONE);
             }
 
-            holder.binding.btnSetActive.setEnabled(!isActive);
+            String modelText = cfg.getModelId().isEmpty() ? "-" : cfg.getModelId();
+            holder.binding.btnSelectModel.setText(getString(R.string.ai_accounts_model_btn, modelText));
+            holder.binding.btnSelectModel.setOnClickListener(v -> showModelPicker(item));
+
+            holder.binding.btnSetActive.setEnabled(!item.isActive());
+            holder.binding.btnSetActive.setText(
+                    item.isActive() ? R.string.ai_providers_active_badge : R.string.ai_providers_set_active);
             holder.binding.btnSetActive.setOnClickListener(v -> {
-                repository.setActiveProvider(item.getId());
-                SketchwareUtil.toast(getString(R.string.ai_providers_activated, item.getName()));
+                providerManager.setActiveProvider(cfg.getId());
+                SketchwareUtil.toast(getString(R.string.ai_providers_activated, cfg.getName()));
                 refreshList();
             });
-            holder.binding.btnTest.setOnClickListener(v -> runConnectionTest(item));
-            holder.binding.btnEdit.setOnClickListener(v -> openEditor(item.getId()));
-            holder.binding.btnDelete.setOnClickListener(v -> confirmDelete(item));
+
+            holder.binding.btnTest.setOnClickListener(v -> runConnectionDiagnostics(cfg));
+            holder.binding.btnRefreshAuth.setVisibility(
+                    cfg.getAuthMethod().isOAuthBased() ? View.VISIBLE : View.GONE);
+            holder.binding.btnRefreshAuth.setOnClickListener(v -> refreshAuthentication(cfg));
+            holder.binding.btnEdit.setOnClickListener(v -> openEditor(cfg.getId(), null));
+            holder.binding.btnDisconnect.setOnClickListener(v -> confirmDisconnect(item));
         }
 
         @Override
@@ -206,6 +462,50 @@ public class AiProvidersFragment extends Fragment {
             final ItemAiProviderBinding binding;
 
             ViewHolder(ItemAiProviderBinding binding) {
+                super(binding.getRoot());
+                this.binding = binding;
+            }
+        }
+    }
+
+    private class AvailableProviderAdapter extends RecyclerView.Adapter<AvailableProviderAdapter.ViewHolder> {
+        private final List<ProviderMetadata> list = new ArrayList<>();
+
+        void submit(List<ProviderMetadata> items) {
+            list.clear();
+            list.addAll(items);
+            notifyDataSetChanged();
+        }
+
+        @NonNull
+        @Override
+        public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            ItemAvailableProviderBinding b = ItemAvailableProviderBinding.inflate(
+                    LayoutInflater.from(parent.getContext()), parent, false);
+            return new ViewHolder(b);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
+            ProviderMetadata meta = list.get(position);
+            holder.binding.availLogo.setImageResource(meta.getIconResId());
+            holder.binding.availTitle.setText(meta.getTitle());
+            holder.binding.availTagline.setText(meta.getTagline());
+            holder.binding.availAuthMethods.setText(meta.getAuthSummary());
+            holder.binding.availComplianceNote.setText(meta.getComplianceNote());
+            holder.binding.btnConnectProvider.setOnClickListener(
+                    v -> openEditor(null, meta.getProviderType()));
+        }
+
+        @Override
+        public int getItemCount() {
+            return list.size();
+        }
+
+        class ViewHolder extends RecyclerView.ViewHolder {
+            final ItemAvailableProviderBinding binding;
+
+            ViewHolder(ItemAvailableProviderBinding binding) {
                 super(binding.getRoot());
                 this.binding = binding;
             }

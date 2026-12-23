@@ -18,7 +18,11 @@ import a.a.a.lC;
 import pro.sketchware.R;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSection;
+import pro.sketchware.ai.model.AiStudioSettings;
+import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
+import pro.sketchware.ai.security.KeystoreSecretStore;
+import pro.sketchware.ai.security.SecureCredentialStore;
 import pro.sketchware.utility.SketchwareUtil;
 
 /**
@@ -28,6 +32,10 @@ public final class AiUiSupport {
 
     public interface OnProjectPickedListener {
         void onProjectPicked(@NonNull String scId);
+    }
+
+    public interface OnFallbackConfirmedListener {
+        void onFallbackConfirmed(@NonNull AiProviderConfig fallbackProvider);
     }
 
     private AiUiSupport() {
@@ -45,8 +53,9 @@ public final class AiUiSupport {
             return null;
         }
         if (active.getAuthType().requiresSecret()) {
-            String key = repository.getApiKey(active.getId());
-            if (key == null || key.trim().isEmpty()) {
+            SecureCredentialStore credStore =
+                    new SecureCredentialStore(new KeystoreSecretStore(fragment.requireContext()));
+            if (!credStore.hasAnyCredential(active.getId())) {
                 SketchwareUtil.toastError(fragment.getString(
                         R.string.ai_chat_missing_key_error, active.getName()));
                 if (fragment.getActivity() instanceof AiStudioActivity studio) {
@@ -56,6 +65,61 @@ public final class AiUiSupport {
             }
         }
         return active;
+    }
+
+    @Nullable
+    public static AiProviderConfig requireReadyProvider(@NonNull Fragment fragment,
+                                                        @NonNull AIProviderManager manager) {
+        AiProviderConfig active = manager.getActiveOrSelectedProvider();
+        if (active == null) {
+            SketchwareUtil.toastError(fragment.getString(R.string.ai_chat_no_provider_banner));
+            if (fragment.getActivity() instanceof AiStudioActivity studio) {
+                studio.navigateToSection(AiStudioSection.AI_PROVIDERS);
+            }
+            return null;
+        }
+        if (active.getAuthType().requiresSecret()
+                && !manager.getCredentialStore().hasAnyCredential(active.getId())) {
+            SketchwareUtil.toastError(fragment.getString(
+                    R.string.ai_chat_missing_key_error, active.getName()));
+            if (fragment.getActivity() instanceof AiStudioActivity studio) {
+                studio.navigateToSection(AiStudioSection.AI_PROVIDERS);
+            }
+            return null;
+        }
+        return active;
+    }
+
+    public static boolean maybePromptFallback(@NonNull Fragment fragment,
+                                              @NonNull AIProviderManager manager,
+                                              @NonNull AiProviderConfig failedPrimary,
+                                              @NonNull String errorMessage,
+                                              @NonNull OnFallbackConfirmedListener listener) {
+        if (!fragment.isAdded()) return false;
+        AiStudioSettings settings = manager.getRepository().getSettings();
+        AiProviderConfig fallback = manager.findAuthorizedFallback(failedPrimary);
+        if (fallback == null) {
+            return false;
+        }
+        if (!settings.isRequireFallbackConfirmation()) {
+            listener.onFallbackConfirmed(fallback);
+            return true;
+        }
+        new MaterialAlertDialogBuilder(fragment.requireContext())
+                .setTitle(R.string.ai_accounts_fallback_title)
+                .setMessage(fragment.getString(
+                        R.string.ai_accounts_fallback_msg,
+                        failedPrimary.getName(),
+                        errorMessage,
+                        fallback.getName()))
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .setPositiveButton(R.string.ai_accounts_fallback_confirm, (d, w) -> {
+                    if (fragment.isAdded()) {
+                        listener.onFallbackConfirmed(fallback);
+                    }
+                })
+                .show();
+        return true;
     }
 
     public static void showProjectPicker(@NonNull Fragment fragment,

@@ -16,13 +16,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import pro.sketchware.ai.auth.OAuthPkceUtil;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSettings;
 import pro.sketchware.ai.model.AuthType;
+import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.security.EndpointValidator;
 import pro.sketchware.ai.security.KeystoreSecretStore;
 import pro.sketchware.ai.security.LogRedactor;
 import pro.sketchware.ai.security.SecretStore;
+import pro.sketchware.ai.security.SecureCredentialStore;
 
 /**
  * Persists AI provider configurations and studio settings while keeping credentials
@@ -178,8 +181,7 @@ public final class AiProviderRepository {
                 }
             }
             configStorage.writeString(KEY_PROVIDERS_JSON, gson.toJson(updated));
-            secretStore.removeSecret(apiKeyKey(providerId));
-            secretStore.removeSecretsByPrefix(headerPrefix(providerId));
+            new SecureCredentialStore(secretStore).clearAllCredentials(providerId);
 
             AiStudioSettings settings = getSettings();
             if (providerId.equals(settings.getActiveProviderId())) {
@@ -262,6 +264,17 @@ public final class AiProviderRepository {
         EndpointValidator.resolveEndpointUrl(config.getBaseUrl(), config.getChatCompletionsPath(), config.isAllowLocalCleartext());
         if (!config.getModelsPath().isEmpty()) {
             EndpointValidator.resolveEndpointUrl(config.getBaseUrl(), config.getModelsPath(), config.isAllowLocalCleartext());
+        }
+        if (config.getAuthMethod() == ProviderAuthMethod.OAUTH2_PKCE && !config.getOauthRedirectUri().isEmpty()) {
+            if (!OAuthPkceUtil.isValidRedirectUri(config.getOauthRedirectUri())) {
+                throw new IllegalArgumentException("Invalid OAuth redirect URI");
+            }
+        }
+        if (!config.getOauthAuthorizeUrl().isEmpty()) {
+            EndpointValidator.resolveEndpointUrl(config.getOauthAuthorizeUrl(), "", config.isAllowLocalCleartext());
+        }
+        if (!config.getOauthTokenUrl().isEmpty()) {
+            EndpointValidator.resolveEndpointUrl(config.getOauthTokenUrl(), "", config.isAllowLocalCleartext());
         }
         if (config.getAuthType() != AuthType.NONE) {
             EndpointValidator.validateHeaderName(config.getAuthHeaderName());

@@ -36,7 +36,6 @@ import pro.sketchware.ai.model.ProjectContextSnapshot;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
 import pro.sketchware.ai.network.AiChatRequest;
-import pro.sketchware.ai.network.OpenAiChatClient;
 import pro.sketchware.ai.project.ChangePlanEngine;
 import pro.sketchware.ai.project.ProjectBackupManager;
 import pro.sketchware.ai.project.ProjectContextScanner;
@@ -44,6 +43,7 @@ import pro.sketchware.ai.project.ProjectWorkspace;
 import pro.sketchware.ai.project.SketchwareProjectCreator;
 import pro.sketchware.ai.prompt.ProjectSummaryReader;
 import pro.sketchware.ai.prompt.PromptComposer;
+import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.databinding.FragmentAiAppBuilderBinding;
 import pro.sketchware.utility.SketchwareUtil;
@@ -89,12 +89,12 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
     private SketchwareProjectCreator.NewProjectSpec pendingProjectSpec;
 
     private AiProviderRepository providerRepository;
+    private AIProviderManager providerManager;
     private ProjectMemoryStore memoryStore;
     private PromptComposer promptComposer;
     private final ProjectContextScanner scanner = new ProjectContextScanner();
     private final ChangePlanEngine changePlanEngine =
             new ChangePlanEngine(scanner, new ProjectBackupManager());
-    private final OpenAiChatClient chatClient = new OpenAiChatClient();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -127,7 +127,8 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         Context appContext = requireContext().getApplicationContext();
-        providerRepository = new AiProviderRepository(appContext);
+        providerManager = new AIProviderManager(appContext);
+        providerRepository = providerManager.getRepository();
         memoryStore = new ProjectMemoryStore(appContext);
         promptComposer = new PromptComposer(new ProjectSummaryReader.SketchwareSummarySource(), memoryStore);
 
@@ -244,7 +245,7 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
             return;
         }
 
-        AiProviderConfig provider = AiUiSupport.requireConfiguredProvider(this, providerRepository);
+        AiProviderConfig provider = AiUiSupport.requireReadyProvider(this, providerManager);
         if (provider == null) return;
 
         final SketchwareProjectCreator.NewProjectSpec newSpec;
@@ -305,8 +306,6 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
         pendingProjectSpec = newSpec;
         setGenerating(true);
 
-        final String apiKey = providerRepository.getApiKey(provider.getId());
-        final Map<String, String> customHeaders = providerRepository.getCustomHeaders(provider);
         final AiStudioSettings settings = providerRepository.getSettings();
         final Context appContext = requireContext().getApplicationContext();
 
@@ -358,8 +357,8 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
             final List<String> actsSnapshot = existingActs;
 
             try {
-                AiChatHandle handle = chatClient.sendChat(
-                        provider, apiKey, customHeaders, req,
+                AiChatHandle handle = providerManager.sendChat(
+                        provider, req,
                         new AiChatListener() {
                             @Override
                             public void onDelta(@NonNull String textDelta) {
@@ -386,6 +385,12 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
                                     if (seq != activeSeq || !isAdded()) return;
                                     setGenerating(false);
                                     SketchwareUtil.toastError(sanitizedError);
+                                    AiUiSupport.maybePromptFallback(
+                                            AiAppBuilderFragment.this, providerManager, provider, sanitizedError,
+                                            fallback -> {
+                                                providerManager.setActiveProvider(fallback.getId());
+                                                startAppGeneration();
+                                            });
                                 });
                             }
                         });

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/ai_neon_surface_elevated"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/ai_accounts_device_instructions"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="@color/ai_neon_text_secondary" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_neon_card_blue"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/device_user_code"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.16"
+            android:textAppearance="?attr/textAppearanceHeadlineMedium"
+            android:textColor="@color/ai_neon_blue"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/device_verification_uri"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="@color/ai_neon_green" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_copy_and_open_github"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="@string/ai_accounts_device_copy_open"
+        android:textColor="@color/ai_on_neon_blue"
+        app:backgroundTint="@color/ai_neon_blue" />
+
+    <ProgressBar
+        android:id="@+id/device_flow_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:indeterminate="true" />
+
+    <TextView
+        android:id="@+id/device_flow_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/ai_accounts_device_waiting"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="@color/ai_neon_text_secondary" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_cancel_device_flow"
+        style="?attr/materialButtonTextButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginTop="8dp"
+        android:text="@string/ai_chat_cancel"
+        android:textColor="@color/ai_neon_red" />
+
+</LinearLayout>

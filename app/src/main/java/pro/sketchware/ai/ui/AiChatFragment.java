@@ -48,11 +48,11 @@ import pro.sketchware.ai.model.ToolCallRequest;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
 import pro.sketchware.ai.network.AiChatRequest;
-import pro.sketchware.ai.network.OpenAiChatClient;
 import pro.sketchware.ai.project.ProjectContextScanner;
 import pro.sketchware.ai.project.ProjectWorkspace;
 import pro.sketchware.ai.prompt.ProjectSummaryReader;
 import pro.sketchware.ai.prompt.PromptComposer;
+import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.ai.tools.AgentToolLoopCoordinator;
 import pro.sketchware.databinding.FragmentAiChatBinding;
@@ -82,8 +82,8 @@ public class AiChatFragment extends Fragment {
     private boolean toolsEnabled = true;
 
     private AiProviderRepository providerRepository;
+    private AIProviderManager providerManager;
     private ChatHistoryRepository historyRepository;
-    private final OpenAiChatClient chatClient = new OpenAiChatClient();
     private final AgentToolLoopCoordinator toolCoordinator = new AgentToolLoopCoordinator();
     private final McpConnectionManager mcpManager = McpConnectionManager.getInstance();
     private final ProjectSummaryReader.SummarySource summarySource =
@@ -153,7 +153,8 @@ public class AiChatFragment extends Fragment {
         }
 
         Context appContext = requireContext().getApplicationContext();
-        providerRepository = new AiProviderRepository(appContext);
+        providerManager = new AIProviderManager(appContext);
+        providerRepository = providerManager.getRepository();
         historyRepository = new ChatHistoryRepository(appContext);
         promptComposer = new PromptComposer(summarySource, new ProjectMemoryStore(appContext));
 
@@ -300,7 +301,7 @@ public class AiChatFragment extends Fragment {
 
     private void refreshControlChips() {
         if (binding == null) return;
-        AiProviderConfig active = providerRepository.getActiveProvider();
+        AiProviderConfig active = providerManager.getActiveOrSelectedProvider();
         if (active == null) {
             binding.noProviderBanner.setVisibility(View.VISIBLE);
             binding.chipProvider.setText(R.string.ai_chat_provider_select);
@@ -391,18 +392,9 @@ public class AiChatFragment extends Fragment {
                 : "";
         if (prompt.isEmpty()) return;
 
-        AiProviderConfig active = providerRepository.getActiveProvider();
+        AiProviderConfig active = AiUiSupport.requireReadyProvider(this, providerManager);
         if (active == null) {
-            SketchwareUtil.toastError(getString(R.string.ai_chat_no_provider_banner));
-            navigateToProviders();
             return;
-        }
-        if (active.getAuthType().requiresSecret()) {
-            String key = providerRepository.getApiKey(active.getId());
-            if (key == null || key.trim().isEmpty()) {
-                SketchwareUtil.toastError(getString(R.string.ai_chat_missing_key_error, active.getName()));
-                return;
-            }
         }
 
         String effectiveModel = resolveEffectiveModel(active);
@@ -427,10 +419,8 @@ public class AiChatFragment extends Fragment {
 
     private void retryLastTurn() {
         if (isStreaming || displayedMessages.isEmpty()) return;
-        AiProviderConfig active = providerRepository.getActiveProvider();
+        AiProviderConfig active = AiUiSupport.requireReadyProvider(this, providerManager);
         if (active == null) {
-            SketchwareUtil.toastError(getString(R.string.ai_chat_no_provider_banner));
-            navigateToProviders();
             return;
         }
         String effectiveModel = resolveEffectiveModel(active);
@@ -482,10 +472,8 @@ public class AiChatFragment extends Fragment {
 
         final AiStudioSettings settings = providerRepository.getSettings();
         final AiGenerationMode mode = currentConversation.getMode();
-        final String apiKey = providerRepository.getApiKey(provider.getId());
-        final Map<String, String> customHeaders = providerRepository.getCustomHeaders(provider);
         executeChatRound(seq, cancelFlag, provider, effectiveModel, settings, mode,
-                apiKey, customHeaders, new ArrayList<>(historyForPrompt), new ArrayList<>(), 0);
+                null, Collections.emptyMap(), new ArrayList<>(historyForPrompt), new ArrayList<>(), 0);
     }
 
     private void executeChatRound(long seq,
@@ -522,10 +510,8 @@ public class AiChatFragment extends Fragment {
                     .build();
 
             try {
-                AiChatHandle handle = chatClient.sendChat(
+                AiChatHandle handle = providerManager.sendChat(
                         provider,
-                        apiKey,
-                        customHeaders,
                         request,
                         new AiChatListener() {
                             @Override
@@ -580,7 +566,17 @@ public class AiChatFragment extends Fragment {
                             @Override
                             public void onError(@NonNull String sanitizedError, int httpCode) {
                                 mainHandler.removeCallbacks(streamFlushRunnable);
-                                mainHandler.post(() -> finishStreamingError(seq, sanitizedError));
+                                mainHandler.post(() -> {
+                                    finishStreamingError(seq, sanitizedError);
+                                    AiUiSupport.maybePromptFallback(
+                                            AiChatFragment.this, providerManager, provider, sanitizedError,
+                                            fallback -> {
+                                                providerManager.setActiveProvider(fallback.getId());
+                                                modelOverride = null;
+                                                refreshControlChips();
+                                                retryLastTurn();
+                                            });
+                                });
                             }
                         });
                 synchronized (streamLock) {
@@ -805,7 +801,7 @@ public class AiChatFragment extends Fragment {
             navigateToProviders();
             return;
         }
-        AiProviderConfig active = providerRepository.getActiveProvider();
+        AiProviderConfig active = providerManager.getActiveOrSelectedProvider();
         String activeId = active != null ? active.getId() : "";
         String[] labels = new String[providers.size()];
         int checked = 0;
@@ -832,7 +828,7 @@ public class AiChatFragment extends Fragment {
 
     private void showModelOverrideDialog() {
         if (isStreaming) return;
-        AiProviderConfig active = providerRepository.getActiveProvider();
+        AiProviderConfig active = providerManager.getActiveOrSelectedProvider();
         if (active == null) {
             navigateToProviders();
             return;

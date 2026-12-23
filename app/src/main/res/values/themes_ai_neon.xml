@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SketchwarePro.AiStudio" parent="Theme.SketchwarePro">
+        <item name="android:colorBackground">@color/ai_neon_canvas</item>
+        <item name="colorSurface">@color/ai_neon_surface</item>
+        <item name="colorSurfaceVariant">@color/ai_neon_surface_elevated</item>
+        <item name="colorSurfaceContainerLowest">@color/ai_neon_canvas</item>
+        <item name="colorSurfaceContainerLow">@color/ai_neon_surface</item>
+        <item name="colorSurfaceContainer">@color/ai_neon_surface_elevated</item>
+        <item name="colorSurfaceContainerHigh">@color/ai_neon_surface_high</item>
+        <item name="colorSurfaceContainerHighest">#223047</item>
+        <item name="colorOnSurface">@color/ai_neon_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/ai_neon_text_secondary</item>
+        <item name="colorOutline">@color/ai_neon_divider</item>
+        <item name="colorOutlineVariant">#1B293B</item>
+
+        <!-- Primary = Light Blue Neon -->
+        <item name="colorPrimary">@color/ai_neon_blue</item>
+        <item name="colorOnPrimary">@color/ai_on_neon_blue</item>
+        <item name="colorPrimaryContainer">@color/ai_neon_blue_tint</item>
+        <item name="colorOnPrimaryContainer">@color/ai_neon_blue</item>
+
+        <!-- Secondary / Connected = Light Green Neon -->
+        <item name="colorSecondary">@color/ai_neon_green</item>
+        <item name="colorOnSecondary">@color/ai_on_neon_green</item>
+        <item name="colorSecondaryContainer">@color/ai_neon_green_tint</item>
+        <item name="colorOnSecondaryContainer">@color/ai_neon_green</item>
+
+        <!-- Error / Disconnect = Light Red Neon -->
+        <item name="colorError">@color/ai_neon_red</item>
+        <item name="colorOnError">@color/ai_on_neon_red</item>
+        <item name="colorErrorContainer">@color/ai_neon_red_tint</item>
+        <item name="colorOnErrorContainer">@color/ai_neon_red</item>
+
+        <item name="android:statusBarColor">@color/ai_neon_canvas</item>
+        <item name="android:navigationBarColor">@color/ai_neon_canvas</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:textColorPrimary">@color/ai_neon_text_primary</item>
+        <item name="android:textColorSecondary">@color/ai_neon_text_secondary</item>
+
+        <item name="tabStyle">@style/Widget.SketchwarePro.AiNeon.TabLayout</item>
+        <item name="materialCardViewFilledStyle">@style/Widget.SketchwarePro.AiNeon.CardView</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SketchwarePro.AiNeon.AlertDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SketchwarePro.AiNeon.BottomSheet</item>
+    </style>
+
+    <style name="Widget.SketchwarePro.AiNeon.TabLayout" parent="Widget.Material3.TabLayout">
+        <item name="android:background">@color/ai_neon_canvas</item>
+        <item name="tabIndicatorColor">@color/ai_neon_blue</item>
+        <item name="tabSelectedTextColor">@color/ai_neon_blue</item>
+        <item name="tabTextColor">@color/ai_neon_text_secondary</item>
+        <item name="tabRippleColor">@color/ai_neon_blue_tint</item>
+    </style>
+
+    <style name="Widget.SketchwarePro.AiNeon.CardView" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/ai_neon_surface</item>
+        <item name="strokeColor">@color/ai_neon_divider</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardCornerRadius">16dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SketchwarePro.AiNeon.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/ai_neon_surface_elevated</item>
+        <item name="colorOnSurface">@color/ai_neon_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/ai_neon_text_secondary</item>
+        <item name="colorPrimary">@color/ai_neon_blue</item>
+        <item name="colorSecondary">@color/ai_neon_green</item>
+        <item name="colorError">@color/ai_neon_red</item>
+    </style>
+
+    <style name="ThemeOverlay.SketchwarePro.AiNeon.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorSurface">@color/ai_neon_surface</item>
+        <item name="colorOnSurface">@color/ai_neon_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/ai_neon_text_secondary</item>
+        <item name="colorPrimary">@color/ai_neon_blue</item>
+        <item name="colorSecondary">@color/ai_neon_green</item>
+        <item name="colorError">@color/ai_neon_red</item>
+    </style>
+</resources>

@@ -36,7 +36,24 @@
             android:name="pro.sketchware.ai.ui.AiStudioActivity"
             android:configChanges="orientation|screenSize"
             android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.SketchwarePro.AiStudio"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="pro.sketchware.ai.auth.OAuthCallbackActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.SketchwarePro.AiStudio">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="oauth"
+                    android:pathPrefix="/callback"
+                    android:scheme="pro.sketchware" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".activities.iconcreator.IconCreatorActivity"
             android:exported="false"

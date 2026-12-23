@@ -54,7 +54,6 @@ import pro.sketchware.ai.model.ProjectFileEntry;
 import pro.sketchware.ai.network.AiChatHandle;
 import pro.sketchware.ai.network.AiChatListener;
 import pro.sketchware.ai.network.AiChatRequest;
-import pro.sketchware.ai.network.OpenAiChatClient;
 import pro.sketchware.ai.project.AiFileEditParser;
 import pro.sketchware.ai.project.ChangePlanEngine;
 import pro.sketchware.ai.project.ProjectBackupManager;
@@ -62,6 +61,7 @@ import pro.sketchware.ai.project.ProjectContextScanner;
 import pro.sketchware.ai.project.ProjectWorkspace;
 import pro.sketchware.ai.prompt.ProjectSummaryReader;
 import pro.sketchware.ai.prompt.PromptComposer;
+import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.databinding.FragmentAiCodeAssistantBinding;
 import pro.sketchware.utility.SketchwareUtil;
@@ -95,6 +95,7 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
     private String latestOutputMarkdown = "";
 
     private AiProviderRepository providerRepository;
+    private AIProviderManager providerManager;
     private ProjectMemoryStore memoryStore;
     private BuildHistoryRepository buildHistoryRepository;
     private SigningConfigRepository signingRepository;
@@ -106,7 +107,6 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
     private final LogDiagnosticAnalyzer diagnosticAnalyzer = new LogDiagnosticAnalyzer();
     private final FixVerificationEngine verificationEngine = new FixVerificationEngine();
     private final HeadlessBuildRunner buildRunner = new HeadlessBuildRunner();
-    private final OpenAiChatClient chatClient = new OpenAiChatClient();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -154,7 +154,8 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         Context appContext = requireContext().getApplicationContext();
-        providerRepository = new AiProviderRepository(appContext);
+        providerManager = new AIProviderManager(appContext);
+        providerRepository = providerManager.getRepository();
         memoryStore = new ProjectMemoryStore(appContext);
         buildHistoryRepository = new BuildHistoryRepository(appContext);
         signingRepository = new SigningConfigRepository(appContext);
@@ -442,7 +443,7 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
             binding.inputCodePrompt.setText(prompt);
         }
 
-        AiProviderConfig provider = AiUiSupport.requireConfiguredProvider(this, providerRepository);
+        AiProviderConfig provider = AiUiSupport.requireReadyProvider(this, providerManager);
         if (provider == null) return;
 
         activeSeq++;
@@ -458,8 +459,6 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         final String debugLogInput = binding.inputDebugLog.getText() != null
                 ? binding.inputDebugLog.getText().toString().trim() : "";
         final String contextRelSnapshot = contextFileRelPath;
-        final String apiKey = providerRepository.getApiKey(provider.getId());
-        final Map<String, String> customHeaders = providerRepository.getCustomHeaders(provider);
         final AiStudioSettings settings = providerRepository.getSettings();
         final Context appContext = requireContext().getApplicationContext();
 
@@ -545,8 +544,8 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
             final FeatureTemplateRegistry.FeatureSpec featureSnap = selectedFeature;
             final AiGenerationMode modeSnap = modeAtDispatch;
             try {
-                AiChatHandle handle = chatClient.sendChat(
-                        provider, apiKey, customHeaders, req,
+                AiChatHandle handle = providerManager.sendChat(
+                        provider, req,
                         new AiChatListener() {
                             @Override
                             public void onDelta(@NonNull String textDelta) {
@@ -572,6 +571,12 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
                                     if (seq != activeSeq || !isAdded()) return;
                                     setRunning(false);
                                     SketchwareUtil.toastError(sanitizedError);
+                                    AiUiSupport.maybePromptFallback(
+                                            AiCodeAssistantFragment.this, providerManager, provider, sanitizedError,
+                                            fallback -> {
+                                                providerManager.setActiveProvider(fallback.getId());
+                                                runAssistant();
+                                            });
                                 });
                             }
                         });

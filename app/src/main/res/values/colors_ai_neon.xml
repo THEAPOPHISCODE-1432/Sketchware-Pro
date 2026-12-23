@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Deep Dark Neon Workbench Surfaces -->
+    <color name="ai_neon_canvas">#090E14</color>
+    <color name="ai_neon_surface">#101722</color>
+    <color name="ai_neon_surface_elevated">#16202F</color>
+    <color name="ai_neon_surface_high">#1C283B</color>
+    <color name="ai_neon_input">#0C131C</color>
+    <color name="ai_neon_divider">#24354B</color>
+
+    <!-- High-Contrast Typography -->
+    <color name="ai_neon_text_primary">#EFF7FF</color>
+    <color name="ai_neon_text_secondary">#A4BACF</color>
+    <color name="ai_neon_text_muted">#748BA3</color>
+
+    <!-- Light Green Neon (Connected / Verified / Success / Apply) -->
+    <color name="ai_neon_green">#7CFF9E</color>
+    <color name="ai_neon_green_strong">#48F57B</color>
+    <color name="ai_neon_green_tint">#1F7CFF9E</color>
+    <color name="ai_neon_green_border">#737CFF9E</color>
+    <color name="ai_on_neon_green">#042611</color>
+
+    <!-- Light Red Neon (Error / Expired / Disconnect / Revoke) -->
+    <color name="ai_neon_red">#FF7A90</color>
+    <color name="ai_neon_red_strong">#FF5773</color>
+    <color name="ai_neon_red_tint">#1FFF7A90</color>
+    <color name="ai_neon_red_border">#73FF7A90</color>
+    <color name="ai_on_neon_red">#2E050D</color>
+
+    <!-- Light Blue Neon (Active / OAuth PKCE / Streaming / Primary) -->
+    <color name="ai_neon_blue">#6CE5FF</color>
+    <color name="ai_neon_blue_strong">#3AD6FF</color>
+    <color name="ai_neon_blue_tint">#1F6CE5FF</color>
+    <color name="ai_neon_blue_border">#736CE5FF</color>
+    <color name="ai_on_neon_blue">#042029</color>
+</resources>
