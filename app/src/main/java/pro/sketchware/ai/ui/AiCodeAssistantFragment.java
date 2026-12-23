@@ -390,9 +390,9 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
             FeatureCompatibilityAnalyzer.CompatibilityReport report =
                     FeatureCompatibilityAnalyzer.analyzePreGeneration(feature, snap, libs);
             StringBuilder sb = new StringBuilder();
-            for (String w : report.warnings) sb.append("⚠ ").append(w).append('\n');
-            for (String i : report.infoNotes) sb.append("• ").append(i).append('\n');
-            sb.append("• ").append(feature.integrationGuidance);
+            for (String w : report.warnings) sb.append("Warning: ").append(w).append('\n');
+            for (String i : report.infoNotes) sb.append("- ").append(i).append('\n');
+            sb.append("- ").append(feature.integrationGuidance);
             String text = sb.toString().trim();
             mainHandler.post(() -> {
                 if (binding != null && isAdded()) {
@@ -837,7 +837,7 @@ public class AiCodeAssistantFragment extends Fragment implements ChangePlanRevie
         binding.btnVerifyRebuild.setEnabled(false);
         binding.btnVerifyStatic.setEnabled(false);
         binding.debugVerifyProgress.setVisibility(View.VISIBLE);
-        binding.debugVerifyBadge.setText("Rebuilding Debug APK via ProjectBuilder...");
+        binding.debugVerifyBadge.setText("Rebuilding Debug APK via ProjectBuilder");
 
         verifyBuildHandle = buildRunner.startBuild(
                 appCtx,

@@ -58,7 +58,7 @@
     <string name="ai_providers_streaming">Enable streaming responses (SSE)</string>
     <string name="ai_providers_allow_local_http">Allow http:// only for localhost / 127.0.0.1</string>
     <string name="ai_providers_test_connection">Test Connection</string>
-    <string name="ai_providers_testing">Testing endpoint...</string>
+    <string name="ai_providers_testing">Testing endpoint</string>
     <string name="ai_providers_save">Save Provider</string>
     <string name="ai_providers_active_badge">Active</string>
     <string name="ai_providers_set_active">Use Active</string>
@@ -108,13 +108,13 @@
     <string name="ai_chat_no_provider_banner">No AI provider configured or selected. Add a provider in AI Providers first.</string>
     <string name="ai_chat_empty_title">Start a Project-Aware Conversation</string>
     <string name="ai_chat_empty_body">Ask the AI agent to explain code, generate Java or Material 3 XML, design features, or diagnose build errors.</string>
-    <string name="ai_chat_prompt_hint">Ask AI about your project...</string>
+    <string name="ai_chat_prompt_hint">Ask about this project</string>
     <string name="ai_chat_send">Send</string>
     <string name="ai_chat_stop">Stop</string>
     <string name="ai_chat_retry">Retry</string>
     <string name="ai_chat_copy">Copy</string>
     <string name="ai_chat_copied">Copied to clipboard</string>
-    <string name="ai_chat_streaming_status">Generating response...</string>
+    <string name="ai_chat_streaming_status">Generating response</string>
     <string name="ai_chat_role_user">You</string>
     <string name="ai_chat_role_assistant">Assistant</string>
     <string name="ai_chat_status_streaming">Streaming</string>
@@ -156,7 +156,7 @@
     <string name="ai_editor_btn_rename">Rename</string>
     <string name="ai_editor_btn_delete">Delete</string>
     <string name="ai_editor_ai_analysis_title">AI Analysis</string>
-    <string name="ai_editor_instruction_hint">Describe code edits, refactoring, or new files...</string>
+    <string name="ai_editor_instruction_hint">Describe code edits, refactoring, or new files</string>
     <string name="ai_editor_empty_plan_title">No Pending Change Plan</string>
     <string name="ai_editor_empty_plan_body">Ask AI to modify code, create files, or use Rename/Delete in Files &amp; Code to preview line diffs and approve edits here.</string>
     <string name="ai_editor_approve_all">Approve All</string>
@@ -205,7 +205,7 @@
     <string name="ai_builder_daynight">Support Dark &amp; Light M3 Theme</string>
     <string name="ai_builder_viewbinding">Enable ViewBinding</string>
     <string name="ai_builder_stack_label">Features &amp; Architecture</string>
-    <string name="ai_builder_prompt_hint">Describe the complete Android app you want to build (screens, navigation, data, network, auth, UI)...</string>
+    <string name="ai_builder_prompt_hint">Describe screens, navigation, data, and API behavior</string>
     <string name="ai_builder_generate">Generate Complete App</string>
     <string name="ai_builder_stop">Stop Generation</string>
     <string name="ai_builder_review_btn">Review %1$d Files &amp; Apply</string>
@@ -221,7 +221,7 @@
     <string name="ai_designer_seed_color_hint">Brand Seed Color (#RRGGBB)</string>
     <string name="ai_designer_theme_polarity">Theme: %1$s</string>
     <string name="ai_designer_glass_gradients">Include gradients, rounded cards &amp; glassmorphic surfaces</string>
-    <string name="ai_designer_prompt_hint">Describe layout structure, cards, navigation, typography, gradients, and interactions...</string>
+    <string name="ai_designer_prompt_hint">Describe screen layout, cards, navigation, and typography</string>
     <string name="ai_designer_generate">Generate / Redesign UI</string>
     <string name="ai_designer_preview_title">Layout &amp; Palette Preview</string>
     <string name="ai_designer_launch_sketch_preview">Open Native Preview</string>
@@ -233,7 +233,7 @@
     <string name="ai_code_context_file_none">Context File: Auto Workspace Overview</string>
     <string name="ai_code_context_file_set">Context File: %1$s</string>
     <string name="ai_code_attach_compile_log">Attach last compile log</string>
-    <string name="ai_code_prompt_hint">Describe the Java class, XML layout, database, API client, fix, or code question...</string>
+    <string name="ai_code_prompt_hint">Describe the Java class, XML layout, database, API, or bug</string>
     <string name="ai_code_generate">Run Code Assistant</string>
     <string name="ai_code_output_title">Assistant Output</string>
 
@@ -253,7 +253,7 @@
     <string name="ai_mcp_save">Save MCP Server</string>
     <string name="ai_mcp_connect">Connect</string>
     <string name="ai_mcp_disconnect">Disconnect</string>
-    <string name="ai_mcp_connecting">Connecting to MCP server...</string>
+    <string name="ai_mcp_connecting">Connecting to MCP server</string>
     <string name="ai_mcp_connected_badge">Connected</string>
     <string name="ai_mcp_disconnected_badge">Offline</string>
     <string name="ai_mcp_status_counts">%1$s · %2$d tools · %3$d resources · %4$d prompts</string>
@@ -310,7 +310,7 @@
     <string name="ai_debug_panel_title">Debugger &amp; Crash Analyzer</string>
     <string name="ai_debug_load_compile_log">Load Compile Log</string>
     <string name="ai_debug_run_analysis">Analyze Errors</string>
-    <string name="ai_debug_log_hint">Paste compiler log, Logcat stack trace, or DebugActivity crash dump (or tap Load Compile Log)...</string>
+    <string name="ai_debug_log_hint">Paste compiler log, Logcat stack trace, or DebugActivity crash</string>
     <string name="ai_debug_quick_fix_btn">Review Quick Import Fix (%1$d)</string>
     <string name="ai_debug_verify_title">Fix Verification</string>
     <string name="ai_debug_verify_static">Static Check</string>
@@ -320,7 +320,7 @@
     <!-- AI Chat Tool Execution & Integration (Phase 9) -->
     <string name="ai_chat_tools_ready">Tools: %1$s</string>
     <string name="ai_chat_tools_off">Tools: Off</string>
-    <string name="ai_chat_tools_running">Running %1$d tool(s)...</string>
+    <string name="ai_chat_tools_running">Running %1$d tool(s)</string>
     <string name="ai_chat_mcp_approval_title">Approve Remote MCP Tool Call?</string>
     <string name="ai_chat_mcp_approve">Approve &amp; Run</string>
     <string name="ai_chat_mcp_decline">Decline</string>

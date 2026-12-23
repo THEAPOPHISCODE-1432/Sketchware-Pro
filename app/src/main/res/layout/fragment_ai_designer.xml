@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
-    android:padding="12dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -75,7 +75,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
             <com.google.android.material.textfield.TextInputLayout
@@ -110,7 +110,7 @@
                     android:importantForAutofill="no"
                     android:inputType="textNoSuggestions"
                     android:maxLines="1"
-                    android:text="#4F46E5" />
+                    android:text="#2563EB" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
 
@@ -118,7 +118,7 @@
             android:id="@+id/switch_glass_gradients"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:checked="true"
             android:text="@string/ai_designer_glass_gradients" />
 
@@ -168,19 +168,21 @@
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/designer_preview_card"
-            style="?attr/materialCardViewFilledStyle"
+            style="?attr/materialCardViewOutlinedStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:visibility="gone"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="18dp">
+            app:cardCornerRadius="16dp"
+            app:strokeColor="?attr/colorOutlineVariant"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
                 <TextView
                     android:layout_width="match_parent"
@@ -201,7 +203,7 @@
                     android:id="@+id/designer_palette_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:text="@string/ai_designer_palette_label"
                     android:textAppearance="?attr/textAppearanceLabelMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
@@ -222,7 +224,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:text="@string/ai_designer_tree_label"
                     android:textAppearance="?attr/textAppearanceLabelMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
@@ -231,10 +233,10 @@
                     android:id="@+id/designer_tree_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:background="?attr/colorSurfaceContainerLowest"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_workbench_code_block"
                     android:orientation="vertical"
-                    android:padding="10dp" />
+                    android:padding="12dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"

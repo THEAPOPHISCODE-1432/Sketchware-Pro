@@ -79,20 +79,20 @@ public class AiUiDesignerFragment extends Fragment implements ChangePlanReviewBo
 
     private static final String[][] DESIGN_PRESETS = {
             {
-                    "Modern Login",
-                    "Design a sleek Material 3 login & registration screen with rounded hero header card, email and password TextInputLayouts, gradient CTA button, Google sign-in outlined button, and clean spacing."
+                    "Sign-In Flow",
+                    "Design a Material 3 login and registration screen with an outlined header block, email and password TextInputLayouts, primary submit button, and outlined secondary sign-in button on a 4dp grid."
             },
             {
-                    "Glass Dashboard",
-                    "Design a modern analytics home dashboard with a blue-purple gradient banner, translucent glassmorphic KPI stat cards, quick action grid, and recent activity feed list."
+                    "Analytics Workbench",
+                    "Design an analytics home screen with neutral surface cards, one tabular KPI row, a primary chart container, quick action triggers, and a recent activity list."
             },
             {
-                    "Product Storefront",
-                    "Design a modern e-commerce discovery screen with top search pill, horizontal category FilterChips, featured promotion banner card, and a 2-column product RecyclerView layout."
+                    "Product Catalog",
+                    "Design an e-commerce catalog screen with search bar, horizontal category filter chips, featured banner card, and a 2-column RecyclerView item card layout."
             },
             {
                     "Settings & Profile",
-                    "Design a clean Material 3 user profile & settings screen with elevated avatar summary card, grouped preference cards with MaterialSwitches, and custom typography hierarchy."
+                    "Design a Material 3 user profile and settings screen with compact account header, grouped hairline preference cards, MaterialSwitches, and structured labels."
             }
     };
 
@@ -345,7 +345,7 @@ public class AiUiDesignerFragment extends Fragment implements ChangePlanReviewBo
         }
 
         String seedHex = binding.inputSeedColor.getText() != null
-                ? binding.inputSeedColor.getText().toString().trim() : "#4F46E5";
+                ? binding.inputSeedColor.getText().toString().trim() : "#2563EB";
         if (!seedHex.startsWith("#")) seedHex = "#" + seedHex;
         final String cleanSeedHex = seedHex;
         final boolean glass = binding.switchGlassGradients.isChecked();
@@ -537,12 +537,15 @@ public class AiUiDesignerFragment extends Fragment implements ChangePlanReviewBo
                 binding.designerValidationSummary,
                 summary.isValidXml() ? R.attr.colorPrimary : R.attr.colorError));
 
-        // Render color palette swatches cleanly
+        // Render color palette swatches on a 4dp grid with 1dp outline hairlines
         binding.designerPaletteSwatches.removeAllViews();
         List<UiPreviewSummary.ColorSwatch> palette = summary.getPalette();
         binding.designerPaletteLabel.setVisibility(palette.isEmpty() ? View.GONE : View.VISIBLE);
-        int swatchSize = (int) (18 * getResources().getDisplayMetrics().density);
-        int chipGap = (int) (8 * getResources().getDisplayMetrics().density);
+        float density = getResources().getDisplayMetrics().density;
+        int swatchSize = (int) (16 * density);
+        int strokePx = Math.max(1, (int) density);
+        int chipGap = (int) (8 * density);
+        int outlineColor = ThemeUtils.getColor(binding.designerPreviewCard, R.attr.colorOutlineVariant);
         for (UiPreviewSummary.ColorSwatch swatch : palette) {
             Chip chip = new Chip(requireContext());
             chip.setText(swatch.getName() + " " + swatch.getHex());
@@ -551,6 +554,7 @@ public class AiUiDesignerFragment extends Fragment implements ChangePlanReviewBo
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
             circle.setColor(swatch.getColorInt());
+            circle.setStroke(strokePx, outlineColor);
             circle.setSize(swatchSize, swatchSize);
             chip.setChipIcon(circle);
             ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
@@ -562,7 +566,8 @@ public class AiUiDesignerFragment extends Fragment implements ChangePlanReviewBo
 
         // Render interactive parsed widget hierarchy preview
         binding.designerTreeContainer.removeAllViews();
-        int padUnit = (int) (14 * getResources().getDisplayMetrics().density);
+        int padUnit = (int) (12 * density);
+        int rowPad = (int) (4 * density);
         int rowCount = Math.min(summary.getNodes().size(), 45);
         for (int i = 0; i < rowCount; i++) {
             UiPreviewSummary.UiTreeNode node = summary.getNodes().get(i);
@@ -581,14 +586,14 @@ public class AiUiDesignerFragment extends Fragment implements ChangePlanReviewBo
             tv.setText(line.toString());
             tv.setTypeface(android.graphics.Typeface.MONOSPACE);
             tv.setTextSize(12f);
-            tv.setPadding(node.getDepth() * padUnit, 4, 4, 4);
+            tv.setPadding(node.getDepth() * padUnit, rowPad, rowPad, rowPad);
             tv.setTextColor(ThemeUtils.getColor(
                     tv, node.getDepth() == 0 ? R.attr.colorPrimary : R.attr.colorOnSurface));
             binding.designerTreeContainer.addView(tv);
         }
         if (summary.getNodes().size() > rowCount) {
             TextView more = new TextView(requireContext());
-            more.setText("... (" + (summary.getNodes().size() - rowCount) + " more nested views)");
+            more.setText("+ " + (summary.getNodes().size() - rowCount) + " additional views");
             more.setTextSize(12f);
             binding.designerTreeContainer.addView(more);
         }

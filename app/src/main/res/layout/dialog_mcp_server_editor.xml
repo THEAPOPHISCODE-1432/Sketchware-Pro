@@ -21,7 +21,7 @@
             android:id="@+id/mcp_name_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:hint="@string/ai_mcp_name_hint">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -36,7 +36,7 @@
             android:id="@+id/mcp_url_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:hint="@string/ai_mcp_url_hint">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -53,7 +53,7 @@
             style="?attr/textInputOutlinedExposedDropdownMenuStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:hint="@string/ai_mcp_transport_hint">
 
             <AutoCompleteTextView
@@ -67,7 +67,7 @@
             style="?attr/textInputOutlinedExposedDropdownMenuStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:hint="@string/ai_providers_auth_type_hint">
 
             <AutoCompleteTextView
@@ -81,7 +81,7 @@
             android:id="@+id/mcp_auth_header_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:hint="@string/ai_providers_auth_header_hint">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -96,7 +96,7 @@
             android:id="@+id/mcp_api_key_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:hint="@string/ai_providers_api_key_hint">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -119,7 +119,7 @@
             android:id="@+id/mcp_custom_headers_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:hint="@string/ai_providers_custom_headers_hint">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -136,7 +136,7 @@
             android:id="@+id/mcp_timeout_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:hint="@string/ai_providers_timeout_hint">
 
             <com.google.android.material.textfield.TextInputEditText

@@ -222,7 +222,7 @@ public class AiMcpServersFragment extends Fragment {
                         prettyArgs))
                 .setNegativeButton(R.string.ai_chat_cancel, null)
                 .setPositiveButton(R.string.ai_mcp_approve_execute, (d, w) -> {
-                    SketchwareUtil.toast("Executing " + tool.getName() + "...");
+                    SketchwareUtil.toast("Executing " + tool.getName());
                     executor.execute(() -> {
                         McpToolExecutionResult result = connectionManager.executeToolWithApproval(
                                 config.getId(), tool.getName(), argsObj, true);

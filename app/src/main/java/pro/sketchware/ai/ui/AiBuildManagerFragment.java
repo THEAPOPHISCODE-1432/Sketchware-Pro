@@ -206,7 +206,7 @@ public class AiBuildManagerFragment extends Fragment {
         binding.btnCancelBuild.setOnClickListener(v -> {
             if (activeBuildHandle != null) {
                 activeBuildHandle.cancel();
-                SketchwareUtil.toast("Cancelling build after active compiler step...");
+                SketchwareUtil.toast("Cancelling build after active compiler step");
             }
         });
 
@@ -375,7 +375,7 @@ public class AiBuildManagerFragment extends Fragment {
         buildRunning = true;
         binding.buildProgressPanel.setVisibility(View.VISIBLE);
         binding.buildProgressBar.setProgress(0);
-        binding.buildProgressLabel.setText("Preparing " + buildType.getDisplayName() + " build...");
+        binding.buildProgressLabel.setText("Preparing " + buildType.getDisplayName() + " build");
         binding.buildLogsCard.setVisibility(View.VISIBLE);
         binding.buildLogsText.setText("");
         binding.buildOutputCard.setVisibility(View.GONE);

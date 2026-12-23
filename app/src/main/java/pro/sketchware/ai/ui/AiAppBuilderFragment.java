@@ -69,11 +69,11 @@ public class AiAppBuilderFragment extends Fragment implements ChangePlanReviewBo
             },
             {
                     "Fitness Tracker",
-                    "Create a modern fitness & habit dashboard with daily progress cards, workout logs screen, goal settings activity, custom progress badges, and persistent SharedPreferences storage."
+                    "Create a Material 3 fitness and habit dashboard with daily progress metrics, workout log screen, goal settings activity, and SharedPreferences persistence."
             },
             {
                     "REST Browser",
-                    "Create a clean REST API client browser with OkHttp + Gson networking, loading/error/empty states, swipe-to-refresh list items, detail view activity, and offline JSON cache."
+                    "Create a REST API browser with OkHttp and Gson networking, loading/error/empty states, swipe-to-refresh list rows, detail activity, and offline JSON cache."
             }
     };
 
