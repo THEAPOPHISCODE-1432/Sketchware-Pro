@@ -365,6 +365,9 @@
     <string name="ai_accounts_fallback_title">Switch to Authorized Fallback Provider?</string>
     <string name="ai_accounts_fallback_msg">Primary provider \"%1$s\" failed:\n%2$s\n\nConfirm switching to \"%3$s\"? Project context will only be forwarded after confirmation.</string>
     <string name="ai_accounts_fallback_confirm">Switch &amp; Retry</string>
+    <string name="ai_accounts_alt_model_title">Model Temporarily Overloaded</string>
+    <string name="ai_accounts_alt_model_msg">\"%1$s\" on %2$s returned an overload/unavailable error:\n%3$s\n\nSwitch to \"%4$s\" on %2$s and retry?</string>
+    <string name="ai_accounts_alt_model_confirm">Use %1$s &amp; Retry</string>
     <string name="ai_settings_provider_routing_section">Provider Routing &amp; Fallback Policy</string>
     <string name="ai_settings_selection_mode_hint">Provider Selection Mode</string>
     <string name="ai_settings_allow_fallback">Allow explicit fallback to backup provider on error</string>

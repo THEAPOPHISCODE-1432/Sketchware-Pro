@@ -413,6 +413,8 @@ public class MultiProviderAdaptersAndEngineTest {
     public void providerUnavailableAndNetworkFailure_returnSanitizedErrors() throws Exception {
         try (MockWebServer server = new MockWebServer()) {
             server.enqueue(new MockResponse.Builder().code(503).body("{\"error\":\"overloaded\"}").build());
+            server.enqueue(new MockResponse.Builder().code(503).body("{\"error\":\"overloaded\"}").build());
+            server.enqueue(new MockResponse.Builder().code(503).body("{\"error\":\"overloaded\"}").build());
             server.start();
 
             AIProviderManager mgr = createManager(new MemConfig(), new MemSecret());
@@ -439,7 +441,7 @@ public class MultiProviderAdaptersAndEngineTest {
                         @Override public void onCancelled(@NonNull String p) { l1.countDown(); }
                         @Override public void onError(@NonNull String e, int c) { code503.set(c); err503.set(e); l1.countDown(); }
                     });
-            assertTrue(l1.await(5, TimeUnit.SECONDS));
+            assertTrue(l1.await(8, TimeUnit.SECONDS));
             assertEquals(503, code503.get());
             assertTrue(err503.get().contains("unavailable"));
 

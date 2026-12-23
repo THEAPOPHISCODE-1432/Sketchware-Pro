@@ -386,11 +386,24 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
                                            AiChatListener listener) {
         try {
             JsonElement parsed = JsonParser.parseString(raw);
-            if (!parsed.isJsonObject()) {
+            JsonObject obj = null;
+            if (parsed.isJsonArray() && !parsed.getAsJsonArray().isEmpty()
+                    && parsed.getAsJsonArray().get(0).isJsonObject()) {
+                obj = parsed.getAsJsonArray().get(0).getAsJsonObject();
+            } else if (parsed.isJsonObject()) {
+                obj = parsed.getAsJsonObject();
+            }
+            if (obj == null) {
                 listener.onError("Unexpected non-JSON Gemini response", 0);
                 return;
             }
-            JsonObject obj = parsed.getAsJsonObject();
+            if (obj.has("error") && obj.get("error").isJsonObject()) {
+                int errCode = getInt(obj.getAsJsonObject("error"), "code", 500);
+                AiProviderError err = ErrorHandler.classifyHttpFailure(
+                        ProviderType.GOOGLE_GEMINI, errCode, raw, secrets);
+                listener.onError(err.formatDisplayMessage(), errCode);
+                return;
+            }
             StringBuilder text = new StringBuilder();
             List<ToolCallRequest> toolCalls = new ArrayList<>();
 

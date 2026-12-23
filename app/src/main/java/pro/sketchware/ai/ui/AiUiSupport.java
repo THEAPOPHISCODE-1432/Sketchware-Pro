@@ -11,6 +11,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 
 import a.a.a.MapUtils;
@@ -19,6 +20,7 @@ import pro.sketchware.R;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSection;
 import pro.sketchware.ai.model.AiStudioSettings;
+import pro.sketchware.ai.model.ProviderModelInfo;
 import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.ai.security.KeystoreSecretStore;
@@ -36,6 +38,10 @@ public final class AiUiSupport {
 
     public interface OnFallbackConfirmedListener {
         void onFallbackConfirmed(@NonNull AiProviderConfig fallbackProvider);
+    }
+
+    public interface OnAlternateModelConfirmedListener {
+        void onAlternateModelConfirmed(@NonNull ProviderModelInfo alternateModel);
     }
 
     private AiUiSupport() {
@@ -95,31 +101,83 @@ public final class AiUiSupport {
                                               @NonNull AiProviderConfig failedPrimary,
                                               @NonNull String errorMessage,
                                               @NonNull OnFallbackConfirmedListener listener) {
+        return maybePromptFallbackOrAlternateModel(
+                fragment, manager, failedPrimary, failedPrimary.getModelId(),
+                errorMessage, 0, listener, null);
+    }
+
+    public static boolean maybePromptFallbackOrAlternateModel(@NonNull Fragment fragment,
+                                                              @NonNull AIProviderManager manager,
+                                                              @NonNull AiProviderConfig failedPrimary,
+                                                              @Nullable String failedModelId,
+                                                              @NonNull String errorMessage,
+                                                              int httpCode,
+                                                              @NonNull OnFallbackConfirmedListener fallbackListener,
+                                                              @Nullable OnAlternateModelConfirmedListener alternateModelListener) {
         if (!fragment.isAdded()) return false;
         AiStudioSettings settings = manager.getRepository().getSettings();
         AiProviderConfig fallback = manager.findAuthorizedFallback(failedPrimary);
-        if (fallback == null) {
-            return false;
-        }
-        if (!settings.isRequireFallbackConfirmation()) {
-            listener.onFallbackConfirmed(fallback);
+        if (fallback != null) {
+            if (!settings.isRequireFallbackConfirmation()) {
+                fallbackListener.onFallbackConfirmed(fallback);
+                return true;
+            }
+            new MaterialAlertDialogBuilder(fragment.requireContext())
+                    .setTitle(R.string.ai_accounts_fallback_title)
+                    .setMessage(fragment.getString(
+                            R.string.ai_accounts_fallback_msg,
+                            failedPrimary.getName(),
+                            errorMessage,
+                            fallback.getName()))
+                    .setNegativeButton(R.string.common_word_cancel, null)
+                    .setPositiveButton(R.string.ai_accounts_fallback_confirm, (d, w) -> {
+                        if (fragment.isAdded()) {
+                            fallbackListener.onFallbackConfirmed(fallback);
+                        }
+                    })
+                    .show();
             return true;
         }
-        new MaterialAlertDialogBuilder(fragment.requireContext())
-                .setTitle(R.string.ai_accounts_fallback_title)
-                .setMessage(fragment.getString(
-                        R.string.ai_accounts_fallback_msg,
-                        failedPrimary.getName(),
-                        errorMessage,
-                        fallback.getName()))
-                .setNegativeButton(R.string.common_word_cancel, null)
-                .setPositiveButton(R.string.ai_accounts_fallback_confirm, (d, w) -> {
-                    if (fragment.isAdded()) {
-                        listener.onFallbackConfirmed(fallback);
-                    }
-                })
-                .show();
-        return true;
+        if (alternateModelListener != null && isTransientOverloadError(errorMessage, httpCode)) {
+            ProviderModelInfo alt = manager.getModelRegistry().findAlternateModel(failedPrimary, failedModelId);
+            if (alt != null) {
+                String currentLabel = failedModelId != null && !failedModelId.trim().isEmpty()
+                        ? failedModelId.trim()
+                        : failedPrimary.getModelId();
+                new MaterialAlertDialogBuilder(fragment.requireContext())
+                        .setTitle(R.string.ai_accounts_alt_model_title)
+                        .setMessage(fragment.getString(
+                                R.string.ai_accounts_alt_model_msg,
+                                currentLabel,
+                                failedPrimary.getName(),
+                                errorMessage,
+                                alt.getId()))
+                        .setNegativeButton(R.string.common_word_cancel, null)
+                        .setPositiveButton(fragment.getString(R.string.ai_accounts_alt_model_confirm, alt.getId()),
+                                (d, w) -> {
+                                    if (fragment.isAdded()) {
+                                        alternateModelListener.onAlternateModelConfirmed(alt);
+                                    }
+                                })
+                        .show();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isTransientOverloadError(@Nullable String errorMessage, int httpCode) {
+        if (httpCode == 429 || httpCode == 502 || httpCode == 503 || httpCode == 504 || httpCode == 529) {
+            return true;
+        }
+        if (errorMessage == null) return false;
+        String lower = errorMessage.toLowerCase(Locale.ROOT);
+        return lower.contains("http 503")
+                || lower.contains("http 429")
+                || lower.contains("http 529")
+                || lower.contains("high demand")
+                || lower.contains("temporarily unavailable")
+                || lower.contains("overloaded");
     }
 
     public static void showProjectPicker(@NonNull Fragment fragment,

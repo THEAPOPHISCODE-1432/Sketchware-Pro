@@ -69,20 +69,9 @@ public final class AiHttpHeaders {
         }
         try {
             JsonElement parsed = JsonParser.parseString(body);
-            if (parsed.isJsonObject()) {
-                JsonObject obj = parsed.getAsJsonObject();
-                if (obj.has("error")) {
-                    JsonElement err = obj.get("error");
-                    if (err.isJsonObject() && err.getAsJsonObject().has("message")) {
-                        return LogRedactor.redact(err.getAsJsonObject().get("message").getAsString(), secretsToRedact);
-                    }
-                    if (err.isJsonPrimitive()) {
-                        return LogRedactor.redact(err.getAsString(), secretsToRedact);
-                    }
-                }
-                if (obj.has("message") && obj.get("message").isJsonPrimitive()) {
-                    return LogRedactor.redact(obj.get("message").getAsString(), secretsToRedact);
-                }
+            String extracted = extractFromJsonElement(parsed);
+            if (extracted != null && !extracted.trim().isEmpty()) {
+                return LogRedactor.redact(extracted.trim(), secretsToRedact);
             }
         } catch (RuntimeException ignored) {
         }
@@ -91,5 +80,41 @@ public final class AiHttpHeaders {
             singleLine = singleLine.substring(0, 180) + "...";
         }
         return LogRedactor.redact(singleLine, secretsToRedact);
+    }
+
+    @Nullable
+    private static String extractFromJsonElement(@Nullable JsonElement el) {
+        if (el == null || el.isJsonNull()) {
+            return null;
+        }
+        if (el.isJsonArray()) {
+            for (JsonElement item : el.getAsJsonArray()) {
+                String nested = extractFromJsonElement(item);
+                if (nested != null && !nested.isEmpty()) {
+                    return nested;
+                }
+            }
+            return null;
+        }
+        if (!el.isJsonObject()) {
+            return null;
+        }
+        JsonObject obj = el.getAsJsonObject();
+        if (obj.has("error")) {
+            JsonElement err = obj.get("error");
+            if (err.isJsonObject()) {
+                JsonObject errObj = err.getAsJsonObject();
+                if (errObj.has("message") && errObj.get("message").isJsonPrimitive()) {
+                    return errObj.get("message").getAsString();
+                }
+            }
+            if (err.isJsonPrimitive()) {
+                return err.getAsString();
+            }
+        }
+        if (obj.has("message") && obj.get("message").isJsonPrimitive()) {
+            return obj.get("message").getAsString();
+        }
+        return null;
     }
 }

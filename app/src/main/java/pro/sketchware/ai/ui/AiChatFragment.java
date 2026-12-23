@@ -610,11 +610,17 @@ public class AiChatFragment extends Fragment {
                                 mainHandler.removeCallbacks(streamFlushRunnable);
                                 mainHandler.post(() -> {
                                     finishStreamingError(seq, sanitizedError);
-                                    AiUiSupport.maybePromptFallback(
-                                            AiChatFragment.this, providerManager, provider, sanitizedError,
+                                    AiUiSupport.maybePromptFallbackOrAlternateModel(
+                                            AiChatFragment.this, providerManager, provider,
+                                            effectiveModel, sanitizedError, httpCode,
                                             fallback -> {
                                                 providerManager.setActiveProvider(fallback.getId());
                                                 modelOverride = null;
+                                                refreshControlChips();
+                                                retryLastTurn();
+                                            },
+                                            alternate -> {
+                                                modelOverride = alternate.getId();
                                                 refreshControlChips();
                                                 retryLastTurn();
                                             });

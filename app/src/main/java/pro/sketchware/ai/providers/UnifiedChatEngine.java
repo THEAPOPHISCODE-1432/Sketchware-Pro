@@ -38,6 +38,8 @@ public final class UnifiedChatEngine {
             .writeTimeout(30, TimeUnit.SECONDS)
             .build();
 
+    private static final long[] DEFAULT_TRANSIENT_RETRY_DELAYS_MS = new long[]{700L, 1400L};
+
     private final AiProviderRepository repository;
     private final SecureCredentialStore credentialStore;
     private final AuthenticationManager authenticationManager;
@@ -45,6 +47,7 @@ public final class UnifiedChatEngine {
     private final ModelRegistry modelRegistry;
     private final StreamingManager streamingManager;
     private final OkHttpClient httpClient;
+    private final long[] transientRetryDelaysMs;
 
     public UnifiedChatEngine(@NonNull Context context) {
         this(
@@ -65,6 +68,18 @@ public final class UnifiedChatEngine {
                              @NonNull ModelRegistry modelRegistry,
                              @NonNull StreamingManager streamingManager,
                              @NonNull OkHttpClient httpClient) {
+        this(repository, credentialStore, authenticationManager, registry, modelRegistry,
+                streamingManager, httpClient, DEFAULT_TRANSIENT_RETRY_DELAYS_MS);
+    }
+
+    public UnifiedChatEngine(@NonNull AiProviderRepository repository,
+                             @NonNull SecureCredentialStore credentialStore,
+                             @NonNull AuthenticationManager authenticationManager,
+                             @NonNull ProviderRegistry registry,
+                             @NonNull ModelRegistry modelRegistry,
+                             @NonNull StreamingManager streamingManager,
+                             @NonNull OkHttpClient httpClient,
+                             @Nullable long[] transientRetryDelaysMs) {
         this.repository = repository;
         this.credentialStore = credentialStore;
         this.authenticationManager = authenticationManager;
@@ -72,6 +87,9 @@ public final class UnifiedChatEngine {
         this.modelRegistry = modelRegistry;
         this.streamingManager = streamingManager;
         this.httpClient = httpClient;
+        this.transientRetryDelaysMs = transientRetryDelaysMs != null
+                ? transientRetryDelaysMs.clone()
+                : DEFAULT_TRANSIENT_RETRY_DELAYS_MS;
     }
 
     public StreamingManager getStreamingManager() {
@@ -168,106 +186,134 @@ public final class UnifiedChatEngine {
             ProviderAdapter adapter = registry.getAdapter(config);
             long requestStartNs = System.nanoTime();
 
-            AiChatListener trackingWrapper = new AiChatListener() {
-                @Override
-                public void onStarted() {
-                    outerListener.onStarted();
-                }
-
-                @Override
-                public void onDelta(@NonNull String textDelta) {
-                    outerListener.onDelta(textDelta);
-                }
-
-                @Override
-                public void onComplete(@NonNull ChatMessage assistantMessage, @NonNull UsageInfo usage) {
-                    long latencyMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - requestStartNs));
-                    SessionUsageTracker.getInstance().record(
-                            config.getId(), usage.promptTokens, usage.completionTokens, usage.totalTokens, latencyMs);
-                    outerListener.onComplete(assistantMessage, usage);
-                }
-
-                @Override
-                public void onCancelled(@NonNull String partialContent) {
-                    outerListener.onCancelled(partialContent);
-                }
-
-                @Override
-                public void onError(@NonNull String sanitizedError, int httpCode) {
-                    outerListener.onError(sanitizedError, httpCode);
-                }
-            };
-
             boolean canRetryAfter401 = config.getAuthMethod().isOAuthBased()
                     && credentialStore.hasOAuthRefreshToken(config.getId());
-
-            if (!canRetryAfter401) {
-                adapter.executeChat(config, tokenRes.getSecret(), customHeaders, request, handle, httpClient, trackingWrapper);
-                return;
-            }
-
-            AtomicBoolean needRetryWithRefresh = new AtomicBoolean(false);
+            boolean refreshedOAuthOnce = false;
+            int transientRetryIndex = 0;
+            String activeSecret = tokenRes.getSecret();
             AtomicBoolean startedDelivered = new AtomicBoolean(false);
+            AtomicBoolean deltaEmitted = new AtomicBoolean(false);
 
-            AiChatListener interceptListener = new AiChatListener() {
-                @Override
-                public void onStarted() {
-                    if (startedDelivered.compareAndSet(false, true)) {
-                        outerListener.onStarted();
+            while (!handle.isCancelled()) {
+                AtomicBoolean needRefreshRetry = new AtomicBoolean(false);
+                AtomicBoolean needTransientRetry = new AtomicBoolean(false);
+                int maxTransientRetries = transientRetryDelaysMs.length;
+                int currentTransientIdx = transientRetryIndex;
+                boolean canRefreshNow = canRetryAfter401 && !refreshedOAuthOnce;
+
+                AiChatHandle attemptHandle = new AiChatHandle();
+                streamingManager.register(streamKey, attemptHandle);
+                handle.setCancelHook(attemptHandle::cancel);
+
+                final String secretForAttempt = activeSecret;
+                AiChatListener attemptListener = new AiChatListener() {
+                    @Override
+                    public void onStarted() {
+                        if (startedDelivered.compareAndSet(false, true)) {
+                            outerListener.onStarted();
+                        }
                     }
-                }
 
-                @Override
-                public void onDelta(@NonNull String textDelta) {
-                    outerListener.onDelta(textDelta);
-                }
+                    @Override
+                    public void onDelta(@NonNull String textDelta) {
+                        deltaEmitted.set(true);
+                        outerListener.onDelta(textDelta);
+                    }
 
-                @Override
-                public void onComplete(@NonNull ChatMessage assistantMessage, @NonNull UsageInfo usage) {
-                    long latencyMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - requestStartNs));
-                    SessionUsageTracker.getInstance().record(
-                            config.getId(), usage.promptTokens, usage.completionTokens, usage.totalTokens, latencyMs);
-                    authenticationManager.updateVerificationStatus(
-                            config.getId(), ProviderConnectionStatus.CONNECTED, "Verified");
-                    outerListener.onComplete(assistantMessage, usage);
-                }
+                    @Override
+                    public void onComplete(@NonNull ChatMessage assistantMessage, @NonNull UsageInfo usage) {
+                        long latencyMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - requestStartNs));
+                        SessionUsageTracker.getInstance().record(
+                                config.getId(), usage.promptTokens, usage.completionTokens, usage.totalTokens, latencyMs);
+                        if (config.getAuthMethod().isOAuthBased()) {
+                            authenticationManager.updateVerificationStatus(
+                                    config.getId(), ProviderConnectionStatus.CONNECTED, "Verified");
+                        }
+                        outerListener.onComplete(assistantMessage, usage);
+                    }
 
-                @Override
-                public void onCancelled(@NonNull String partialContent) {
-                    outerListener.onCancelled(partialContent);
-                }
+                    @Override
+                    public void onCancelled(@NonNull String partialContent) {
+                        outerListener.onCancelled(partialContent);
+                    }
 
-                @Override
-                public void onError(@NonNull String sanitizedError, int httpCode) {
-                    if (httpCode == 401 && !handle.isCancelled()) {
-                        needRetryWithRefresh.set(true);
-                    } else {
-                        if (httpCode == 401 || httpCode == 403) {
+                    @Override
+                    public void onError(@NonNull String sanitizedError, int httpCode) {
+                        if (httpCode == 401 && canRefreshNow && !deltaEmitted.get() && !handle.isCancelled()) {
+                            needRefreshRetry.set(true);
+                            return;
+                        }
+                        if (isRetryableTransientHttpCode(httpCode)
+                                && currentTransientIdx < maxTransientRetries
+                                && !deltaEmitted.get()
+                                && !handle.isCancelled()) {
+                            needTransientRetry.set(true);
+                            return;
+                        }
+                        if (config.getAuthMethod().isOAuthBased() && (httpCode == 401 || httpCode == 403)) {
                             authenticationManager.markExpired(config.getId(), sanitizedError);
                         }
                         outerListener.onError(sanitizedError, httpCode);
                     }
+                };
+
+                try {
+                    adapter.executeChat(config, secretForAttempt, customHeaders, request, attemptHandle, httpClient, attemptListener);
+                } finally {
+                    streamingManager.unregister(streamKey, attemptHandle);
                 }
-            };
 
-            adapter.executeChat(config, tokenRes.getSecret(), customHeaders, request, handle, httpClient, interceptListener);
-
-            if (needRetryWithRefresh.get() && !handle.isCancelled()) {
-                AuthenticationManager.AuthFlowOutcome refreshed = authenticationManager.refreshOAuthSession(config);
-                if (!refreshed.isSuccess()) {
-                    outerListener.onError("Authentication expired: " + refreshed.getMessage(), 401);
+                if (handle.isCancelled()) {
                     return;
                 }
-                String freshToken = credentialStore.getOAuthAccessToken(config.getId());
-                AiChatHandle retryHandle = new AiChatHandle();
-                streamingManager.register(streamKey, retryHandle);
-                handle.setCancelHook(retryHandle::cancel);
-                adapter.executeChat(config, freshToken, customHeaders, request, retryHandle, httpClient, trackingWrapper);
+                if (needRefreshRetry.get()) {
+                    refreshedOAuthOnce = true;
+                    AuthenticationManager.AuthFlowOutcome refreshed = authenticationManager.refreshOAuthSession(config);
+                    if (!refreshed.isSuccess()) {
+                        outerListener.onError("Authentication expired: " + refreshed.getMessage(), 401);
+                        return;
+                    }
+                    activeSecret = credentialStore.getOAuthAccessToken(config.getId());
+                    continue;
+                }
+                if (needTransientRetry.get()) {
+                    long delayMs = transientRetryDelaysMs[transientRetryIndex++];
+                    if (!sleepCancellable(handle, delayMs)) {
+                        outerListener.onCancelled("");
+                        return;
+                    }
+                    continue;
+                }
+                break;
             }
         } finally {
             streamingManager.unregister(streamKey, handle);
             handle.markCompleted();
         }
+    }
+
+    private static boolean isRetryableTransientHttpCode(int httpCode) {
+        return httpCode == 429 || httpCode == 502 || httpCode == 503 || httpCode == 504;
+    }
+
+    private static boolean sleepCancellable(@NonNull AiChatHandle handle, long delayMs) {
+        if (delayMs <= 0L) {
+            return !handle.isCancelled();
+        }
+        long deadline = System.currentTimeMillis() + delayMs;
+        while (!handle.isCancelled()) {
+            long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0L) {
+                return true;
+            }
+            try {
+                Thread.sleep(Math.min(100L, remaining));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
     }
 
     /**

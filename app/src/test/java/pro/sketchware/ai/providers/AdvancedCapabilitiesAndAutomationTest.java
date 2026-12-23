@@ -6,14 +6,20 @@ import androidx.annotation.Nullable;
 import org.junit.Test;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import okhttp3.OkHttpClient;
+import pro.sketchware.ai.auth.AuthenticationManager;
+import pro.sketchware.ai.auth.OAuthManager;
 import pro.sketchware.ai.auth.OAuthPkceUtil;
 import pro.sketchware.ai.model.AiGenerationMode;
 import pro.sketchware.ai.model.AiProviderConfig;
@@ -24,7 +30,9 @@ import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.model.ProviderModelInfo;
 import pro.sketchware.ai.model.ProviderType;
 import pro.sketchware.ai.model.ReasoningEffort;
+import pro.sketchware.ai.network.AiChatListener;
 import pro.sketchware.ai.network.AiChatRequest;
+import pro.sketchware.ai.network.AiHttpHeaders;
 import pro.sketchware.ai.prompt.PromptComposer;
 import pro.sketchware.ai.prompt.PromptVariableEngine;
 import pro.sketchware.ai.prompt.SlashCommand;
@@ -34,6 +42,8 @@ import pro.sketchware.ai.providers.adapters.AntigemBridgeAdapter;
 import pro.sketchware.ai.providers.adapters.GitLabAdapter;
 import pro.sketchware.ai.providers.adapters.GoogleGeminiAdapter;
 import pro.sketchware.ai.providers.adapters.OpenAiProviderAdapter;
+import pro.sketchware.ai.security.SecretStore;
+import pro.sketchware.ai.security.SecureCredentialStore;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -54,6 +64,39 @@ public class AdvancedCapabilitiesAndAutomationTest {
         @Override
         public void writeString(@NonNull String key, @NonNull String value) {
             values.put(key, value);
+        }
+    }
+
+    private static final class MemSecret implements SecretStore {
+        final Map<String, String> map = new HashMap<>();
+
+        @Override
+        public void putSecret(@NonNull String key, @NonNull String value) {
+            map.put(key, value);
+        }
+
+        @Nullable
+        @Override
+        public String getSecret(@NonNull String key) {
+            return map.get(key);
+        }
+
+        @Override
+        public void removeSecret(@NonNull String key) {
+            map.remove(key);
+        }
+
+        @Override
+        public void removeSecretsByPrefix(@NonNull String prefix) {
+            Iterator<String> it = map.keySet().iterator();
+            while (it.hasNext()) {
+                if (it.next().startsWith(prefix)) it.remove();
+            }
+        }
+
+        @Override
+        public boolean containsSecret(@NonNull String key) {
+            return map.containsKey(key);
         }
     }
 
@@ -214,5 +257,81 @@ public class AdvancedCapabilitiesAndAutomationTest {
         assertTrue(summary.contains("1 req"));
         assertTrue(summary.contains("750 tok"));
         assertTrue(summary.contains("320 ms"));
+    }
+
+    @Test
+    public void geminiArray503Error_unwrapsCleanly_andEngineAutoRetriesToSuccess() throws Exception {
+        String geminiArray503 = "[{"
+                + "\"error\":{"
+                + "\"code\":503,"
+                + "\"message\":\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\","
+                + "\"status\":\"UNAVAILABLE\""
+                + "}"
+                + "}]";
+        String extracted = AiHttpHeaders.extractErrorSummary(geminiArray503, List.of());
+        assertEquals("This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.", extracted);
+
+        ModelRegistry reg = new ModelRegistry();
+        AiProviderConfig gemCfg = new AiProviderConfig.Builder()
+                .id("gem-retry")
+                .name("Google Gemini")
+                .providerType(ProviderType.GOOGLE_GEMINI)
+                .authMethod(ProviderAuthMethod.API_KEY)
+                .authType(AuthType.API_KEY)
+                .authHeaderName("x-goog-api-key")
+                .modelId("gemini-2.5-pro")
+                .streamingEnabled(false)
+                .allowLocalCleartext(true)
+                .build();
+        ProviderModelInfo alt = reg.findAlternateModel(gemCfg, "gemini-2.5-pro");
+        assertEquals("gemini-2.5-flash", alt.getId());
+
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse.Builder().code(503).body(geminiArray503).build());
+            server.enqueue(new MockResponse.Builder()
+                    .code(200)
+                    .body("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Recovered after 503\"}]}}],"
+                            + "\"usageMetadata\":{\"promptTokenCount\":12,\"candidatesTokenCount\":5,\"totalTokenCount\":17}}")
+                    .build());
+            server.start();
+
+            MemStorage cfgStore = new MemStorage();
+            MemSecret secStore = new MemSecret();
+            SecureCredentialStore cred = new SecureCredentialStore(secStore);
+            AiProviderRepository repo = new AiProviderRepository(cfgStore, secStore);
+            OkHttpClient client = new OkHttpClient();
+            AuthenticationManager auth = new AuthenticationManager(repo, cred, cfgStore, new OAuthManager(client));
+
+            AiProviderConfig savedCfg = gemCfg.toBuilder()
+                    .baseUrl(server.url("").toString())
+                    .build();
+            auth.connectApiKeyAccount(savedCfg, "AIzaTestKey123", false, null, null);
+
+            UnifiedChatEngine engine = new UnifiedChatEngine(
+                    repo, cred, auth, new ProviderRegistry(), reg, new StreamingManager(), client,
+                    new long[]{10L, 10L});
+
+            CountDownLatch done = new CountDownLatch(1);
+            AtomicReference<String> reply = new AtomicReference<>("");
+            AtomicInteger errors = new AtomicInteger(0);
+            engine.sendChat(savedCfg,
+                    new AiChatRequest.Builder().messages(List.of(ChatMessage.user("Hello"))).build(),
+                    new AiChatListener() {
+                        @Override public void onDelta(@NonNull String textDelta) {}
+                        @Override public void onComplete(@NonNull ChatMessage msg, @NonNull UsageInfo usage) {
+                            reply.set(msg.getContent());
+                            done.countDown();
+                        }
+                        @Override public void onCancelled(@NonNull String partial) { done.countDown(); }
+                        @Override public void onError(@NonNull String err, int code) {
+                            errors.incrementAndGet();
+                            done.countDown();
+                        }
+                    });
+            assertTrue(done.await(5, TimeUnit.SECONDS));
+            assertEquals(0, errors.get());
+            assertEquals("Recovered after 503", reply.get());
+            assertEquals(2, server.getRequestCount());
+        }
     }
 }

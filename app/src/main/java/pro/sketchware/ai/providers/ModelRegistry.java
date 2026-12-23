@@ -162,4 +162,29 @@ public final class ModelRegistry {
         }
         return null;
     }
+
+    @Nullable
+    public ProviderModelInfo findAlternateModel(@NonNull AiProviderConfig config,
+                                                @Nullable String currentModelId) {
+        String current = currentModelId != null ? currentModelId.trim() : config.getModelId().trim();
+        List<ProviderModelInfo> candidates = getModelsForProvider(config);
+        ProviderModelInfo preferredFast = null;
+        ProviderModelInfo firstOther = null;
+        for (ProviderModelInfo info : candidates) {
+            String id = info.getId();
+            if (id.isEmpty() || id.equals(current)) {
+                continue;
+            }
+            if (firstOther == null) {
+                firstOther = info;
+            }
+            String lower = id.toLowerCase(java.util.Locale.ROOT);
+            if (!lower.contains("preview") && (lower.contains("flash")
+                    || lower.contains("mini") || lower.contains("haiku"))) {
+                preferredFast = info;
+                break;
+            }
+        }
+        return preferredFast != null ? preferredFast : firstOther;
+    }
 }
