@@ -52,8 +52,8 @@ public final class PromptVariableEngine {
             map.put("project_id", projectId.trim());
         }
         if (summary != null) {
-            if (!summary.getAppName().isEmpty()) map.put("app_name", summary.getAppName());
-            if (!summary.getPackageName().isEmpty()) map.put("package_name", summary.getPackageName());
+            if (!summary.appName.isEmpty()) map.put("app_name", summary.appName);
+            if (!summary.packageName.isEmpty()) map.put("package_name", summary.packageName);
         }
         return Collections.unmodifiableMap(map);
     }
