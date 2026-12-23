@@ -280,6 +280,8 @@ public class AdvancedCapabilitiesAndAutomationTest {
                 .authMethod(ProviderAuthMethod.API_KEY)
                 .authType(AuthType.API_KEY_HEADER)
                 .authHeaderName("x-goog-api-key")
+                .chatCompletionsPath("v1beta/models/{model}:generateContent")
+                .modelsPath("v1beta/models")
                 .modelId("gemini-2.5-pro")
                 .streamingEnabled(false)
                 .allowLocalCleartext(true)
@@ -336,6 +338,8 @@ public class AdvancedCapabilitiesAndAutomationTest {
             RecordedRequest r2 = server.takeRequest(2, TimeUnit.SECONDS);
             assertNotNull(r1);
             assertNotNull(r2);
+            assertEquals("/v1beta/models/gemini-2.5-pro:generateContent", r1.getTarget());
+            assertEquals("/v1beta/models/gemini-2.5-pro:generateContent", r2.getTarget());
             assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS));
         }
     }
