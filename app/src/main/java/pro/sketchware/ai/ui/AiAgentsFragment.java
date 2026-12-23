@@ -25,6 +25,7 @@ import pro.sketchware.ai.agents.AgentKind;
 import pro.sketchware.ai.agents.AgentRegistry;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSection;
+import pro.sketchware.ai.model.ProviderType;
 import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.runtime.AgentRuntimeManager;
 import pro.sketchware.ai.runtime.AgentRuntimeStatus;
