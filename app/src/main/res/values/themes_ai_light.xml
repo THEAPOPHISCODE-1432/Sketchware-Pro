@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SketchwarePro.AiStudio.Light" parent="Theme.SketchwarePro">
+        <item name="isLightTheme">true</item>
+        <item name="android:colorBackground">@color/ai_light_canvas</item>
+        <item name="colorSurface">@color/ai_light_surface</item>
+        <item name="colorSurfaceVariant">@color/ai_light_surface_elevated</item>
+        <item name="colorSurfaceContainerLowest">@color/ai_light_surface</item>
+        <item name="colorSurfaceContainerLow">@color/ai_light_canvas</item>
+        <item name="colorSurfaceContainer">@color/ai_light_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/ai_light_surface_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/ai_light_surface_high</item>
+        <item name="colorOnSurface">@color/ai_light_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/ai_light_text_secondary</item>
+        <item name="colorOutline">@color/ai_light_divider</item>
+        <item name="colorOutlineVariant">#E5EAF2</item>
+
+        <item name="colorPrimary">@color/ai_light_blue</item>
+        <item name="colorOnPrimary">@color/ai_light_on_blue</item>
+        <item name="colorPrimaryContainer">@color/ai_light_blue_tint</item>
+        <item name="colorOnPrimaryContainer">@color/ai_light_blue</item>
+
+        <item name="colorSecondary">@color/ai_light_green</item>
+        <item name="colorOnSecondary">@color/ai_light_on_green</item>
+        <item name="colorSecondaryContainer">@color/ai_light_green_tint</item>
+        <item name="colorOnSecondaryContainer">@color/ai_light_green</item>
+
+        <item name="colorError">@color/ai_light_red</item>
+        <item name="colorOnError">@color/ai_light_on_red</item>
+        <item name="colorErrorContainer">@color/ai_light_red_tint</item>
+        <item name="colorOnErrorContainer">@color/ai_light_red</item>
+
+        <item name="android:statusBarColor">@color/ai_light_surface</item>
+        <item name="android:navigationBarColor">@color/ai_light_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:textColorPrimary">@color/ai_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/ai_light_text_secondary</item>
+
+        <item name="tabStyle">@style/Widget.SketchwarePro.AiLight.TabLayout</item>
+        <item name="materialCardViewFilledStyle">@style/Widget.SketchwarePro.AiLight.CardView</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SketchwarePro.AiLight.AlertDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SketchwarePro.AiLight.BottomSheet</item>
+    </style>
+
+    <style name="Widget.SketchwarePro.AiLight.TabLayout" parent="Widget.Material3.TabLayout">
+        <item name="android:background">@color/ai_light_surface</item>
+        <item name="tabIndicatorColor">@color/ai_light_blue</item>
+        <item name="tabSelectedTextColor">@color/ai_light_blue</item>
+        <item name="tabTextColor">@color/ai_light_text_secondary</item>
+        <item name="tabRippleColor">@color/ai_light_blue_tint</item>
+    </style>
+
+    <style name="Widget.SketchwarePro.AiLight.CardView" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardBackgroundColor">@color/ai_light_surface</item>
+        <item name="strokeColor">@color/ai_light_divider</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardCornerRadius">18dp</item>
+        <item name="cardElevation">0dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SketchwarePro.AiLight.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/ai_light_surface</item>
+        <item name="colorOnSurface">@color/ai_light_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/ai_light_text_secondary</item>
+        <item name="colorPrimary">@color/ai_light_blue</item>
+        <item name="colorSecondary">@color/ai_light_green</item>
+        <item name="colorError">@color/ai_light_red</item>
+    </style>
+
+    <style name="ThemeOverlay.SketchwarePro.AiLight.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorSurface">@color/ai_light_surface</item>
+        <item name="colorOnSurface">@color/ai_light_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/ai_light_text_secondary</item>
+        <item name="colorPrimary">@color/ai_light_blue</item>
+        <item name="colorSecondary">@color/ai_light_green</item>
+        <item name="colorError">@color/ai_light_red</item>
+    </style>
+</resources>

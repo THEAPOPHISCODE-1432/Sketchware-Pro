@@ -179,7 +179,9 @@ public class AgentToolLoopCoordinatorTest {
 
     @Test
     public void allAiStudioSectionsAreMarkedImplemented() {
-        assertEquals(9, AiStudioSection.values().length);
+        assertEquals(10, AiStudioSection.values().length);
+        assertFalse(AiStudioSection.visibleTabs().contains(AiStudioSection.MCP_SERVERS));
+        assertTrue(AiStudioSection.visibleTabs().contains(AiStudioSection.AGENTS));
         for (AiStudioSection section : AiStudioSection.values()) {
             assertTrue("Expected implemented section: " + section.name(), section.isImplementedNow());
             assertFalse(section.getKey().isEmpty());

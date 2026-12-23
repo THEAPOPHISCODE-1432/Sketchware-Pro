@@ -5,6 +5,10 @@ package pro.sketchware.ai.model;
  */
 public final class AiStudioSettings {
 
+    public static final String THEME_LIGHT_WHITE = "LIGHT_WHITE";
+    public static final String THEME_DARK_NEON = "DARK_NEON";
+    public static final String DEFAULT_BRIDGE_URL = "http://127.0.0.1:1234";
+
     public static final String DEFAULT_SYSTEM_PROMPT =
             "You are an expert Android engineer integrated into Sketchware Pro. "
                     + "Inspect existing project files before proposing edits, preserve Sketchware metadata, "
@@ -25,6 +29,9 @@ public final class AiStudioSettings {
     private final java.util.List<String> fallbackProviderIds;
     private final boolean promptVariablesEnabled;
     private final java.util.Map<String, String> promptVariables;
+    private final String themeMode;
+    private final String bridgeBaseUrl;
+    private final String savedGoogleClientId;
 
     private AiStudioSettings(Builder builder) {
         this.activeProviderId = builder.activeProviderId;
@@ -44,6 +51,9 @@ public final class AiStudioSettings {
         this.promptVariablesEnabled = builder.promptVariablesEnabled;
         this.promptVariables = java.util.Collections.unmodifiableMap(
                 new java.util.LinkedHashMap<>(builder.promptVariables));
+        this.themeMode = builder.themeMode;
+        this.bridgeBaseUrl = builder.bridgeBaseUrl;
+        this.savedGoogleClientId = builder.savedGoogleClientId;
     }
 
     public static AiStudioSettings defaults() {
@@ -115,6 +125,24 @@ public final class AiStudioSettings {
                 : java.util.Collections.emptyMap();
     }
 
+    public String getThemeMode() {
+        return themeMode != null && !themeMode.isEmpty() ? themeMode : THEME_LIGHT_WHITE;
+    }
+
+    public boolean isLightTheme() {
+        return THEME_LIGHT_WHITE.equals(getThemeMode());
+    }
+
+    public String getBridgeBaseUrl() {
+        return bridgeBaseUrl != null && !bridgeBaseUrl.trim().isEmpty()
+                ? bridgeBaseUrl.trim()
+                : DEFAULT_BRIDGE_URL;
+    }
+
+    public String getSavedGoogleClientId() {
+        return savedGoogleClientId != null ? savedGoogleClientId : "";
+    }
+
     public Builder toBuilder() {
         return new Builder(this);
     }
@@ -135,6 +163,9 @@ public final class AiStudioSettings {
         private java.util.List<String> fallbackProviderIds = new java.util.ArrayList<>();
         private boolean promptVariablesEnabled = true;
         private java.util.Map<String, String> promptVariables = new java.util.LinkedHashMap<>();
+        private String themeMode = THEME_LIGHT_WHITE;
+        private String bridgeBaseUrl = DEFAULT_BRIDGE_URL;
+        private String savedGoogleClientId = "";
 
         public Builder() {
         }
@@ -155,6 +186,9 @@ public final class AiStudioSettings {
             this.fallbackProviderIds = new java.util.ArrayList<>(source.getFallbackProviderIds());
             this.promptVariablesEnabled = source.promptVariablesEnabled;
             this.promptVariables = new java.util.LinkedHashMap<>(source.getPromptVariables());
+            this.themeMode = source.getThemeMode();
+            this.bridgeBaseUrl = source.getBridgeBaseUrl();
+            this.savedGoogleClientId = source.getSavedGoogleClientId();
         }
 
         public Builder activeProviderId(String activeProviderId) {
@@ -233,6 +267,25 @@ public final class AiStudioSettings {
             this.promptVariables = promptVariables != null
                     ? new java.util.LinkedHashMap<>(promptVariables)
                     : new java.util.LinkedHashMap<>();
+            return this;
+        }
+
+        public Builder themeMode(String themeMode) {
+            this.themeMode = themeMode != null && !themeMode.trim().isEmpty()
+                    ? themeMode.trim()
+                    : THEME_LIGHT_WHITE;
+            return this;
+        }
+
+        public Builder bridgeBaseUrl(String bridgeBaseUrl) {
+            this.bridgeBaseUrl = bridgeBaseUrl != null && !bridgeBaseUrl.trim().isEmpty()
+                    ? bridgeBaseUrl.trim()
+                    : DEFAULT_BRIDGE_URL;
+            return this;
+        }
+
+        public Builder savedGoogleClientId(String savedGoogleClientId) {
+            this.savedGoogleClientId = savedGoogleClientId != null ? savedGoogleClientId.trim() : "";
             return this;
         }
 

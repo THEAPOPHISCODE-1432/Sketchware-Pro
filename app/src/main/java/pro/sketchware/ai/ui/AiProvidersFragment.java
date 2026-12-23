@@ -1,5 +1,6 @@
 package pro.sketchware.ai.ui;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -7,11 +8,11 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.DateFormat;
@@ -19,15 +20,18 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import pro.sketchware.R;
+import pro.sketchware.ai.accounts.BridgeHubClient;
 import pro.sketchware.ai.auth.AuthenticationManager;
 import pro.sketchware.ai.auth.OAuthCallbackDispatcher;
 import pro.sketchware.ai.model.AccountSession;
 import pro.sketchware.ai.model.AiProviderConfig;
+import pro.sketchware.ai.model.AiStudioSettings;
 import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.model.ProviderConnectionStatus;
 import pro.sketchware.ai.model.ProviderModelInfo;
@@ -42,14 +46,16 @@ import pro.sketchware.databinding.ItemAvailableProviderBinding;
 import pro.sketchware.utility.SketchwareUtil;
 
 /**
- * Multi-AI Account Manager dashboard displaying connected AI accounts with Keystore-protected
- * credentials, OAuth PKCE & GitHub Device Flow status, model pickers, connection diagnostics,
- * and available official provider presets in a Dark Neon Workbench theme.
+ * Multi-AI Accounts Manager & Direct Login Hub (Module 1, Zero MCP clutter).
+ * Displays active profile hero card, theme switcher (Clean Light White / Dark Neon),
+ * AntiGem Bridge status bar, 1-tap direct login shortcuts (Antigravity, Claude, Codex,
+ * Gemini, OpenCode, DeepSeek, GitHub, GitLab), and connected account cards.
  */
 public class AiProvidersFragment extends Fragment implements OAuthCallbackDispatcher.CallbackListener {
 
     private FragmentAiProvidersBinding binding;
     private AIProviderManager providerManager;
+    private BridgeHubClient bridgeClient;
     private ConnectedAccountAdapter connectedAdapter;
     private AvailableProviderAdapter availableAdapter;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -68,6 +74,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         providerManager = new AIProviderManager(requireContext());
+        bridgeClient = new BridgeHubClient();
 
         connectedAdapter = new ConnectedAccountAdapter();
         binding.providersRecycler.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -78,14 +85,25 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
         binding.availableProvidersRecycler.setAdapter(availableAdapter);
         availableAdapter.submit(providerManager.listAvailableProviders());
 
-        binding.addProviderFab.setOnClickListener(v -> openEditor(null, null));
+        setupQuickLoginStrip();
+        setupThemeAndBridgeControls();
+
+        binding.addProviderFab.setOnClickListener(
+                v -> openDirectLogin(ProviderType.GOOGLE_ANTIGRAVITY, null));
 
         getChildFragmentManager().setFragmentResultListener(
                 ProviderEditorBottomSheet.RESULT_KEY,
                 getViewLifecycleOwner(),
                 (requestKey, bundle) -> refreshList()
         );
+        getChildFragmentManager().setFragmentResultListener(
+                DirectLoginBottomSheet.RESULT_KEY,
+                getViewLifecycleOwner(),
+                (requestKey, bundle) -> refreshList()
+        );
+
         refreshList();
+        checkBridgeStatusAsync(false);
     }
 
     @Override
@@ -118,6 +136,62 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
     public void onOAuthCallbackReceived(@NonNull String callbackUri) {
         if (!isAdded()) return;
         requireActivity().runOnUiThread(this::consumePendingOAuthCallback);
+    }
+
+    private void setupQuickLoginStrip() {
+        binding.btnQuickAntigravity.setOnClickListener(
+                v -> openDirectLogin(ProviderType.GOOGLE_ANTIGRAVITY, null));
+        binding.btnQuickClaude.setOnClickListener(
+                v -> openDirectLogin(ProviderType.ANTHROPIC_CLAUDE, null));
+        binding.btnQuickCodex.setOnClickListener(
+                v -> openDirectLogin(ProviderType.OPENAI, null));
+        binding.btnQuickGemini.setOnClickListener(
+                v -> openDirectLogin(ProviderType.GOOGLE_GEMINI, null));
+        binding.btnQuickOpencode.setOnClickListener(
+                v -> openDirectLogin(ProviderType.CUSTOM_COMPATIBLE, "opencode"));
+        binding.btnQuickDeepseek.setOnClickListener(
+                v -> openDirectLogin(ProviderType.CUSTOM_COMPATIBLE, "deepseek"));
+        binding.btnQuickGithub.setOnClickListener(
+                v -> openDirectLogin(ProviderType.GITHUB_COPILOT, null));
+        binding.btnQuickGitlab.setOnClickListener(
+                v -> openDirectLogin(ProviderType.GITLAB, null));
+    }
+
+    private void setupThemeAndBridgeControls() {
+        AiStudioSettings settings = providerManager.getRepository().getSettings();
+        binding.btnToggleTheme.setText(settings.isLightTheme()
+                ? R.string.ai_theme_dark : R.string.ai_theme_light);
+        binding.btnToggleTheme.setOnClickListener(v -> {
+            boolean nextLight = !providerManager.getRepository().getSettings().isLightTheme();
+            if (getActivity() instanceof AiStudioActivity studio) {
+                studio.applyThemeAndRecreate(nextLight);
+            }
+        });
+        binding.btnCheckBridge.setOnClickListener(v -> checkBridgeStatusAsync(true));
+    }
+
+    private void checkBridgeStatusAsync(boolean showToast) {
+        if (binding == null) return;
+        String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
+        binding.bridgeStatusText.setText("Endpoint: " + bridgeUrl + " • checking…");
+        executor.execute(() -> {
+            BridgeHubClient.BridgeStatus bs = bridgeClient.probeBridge(
+                    bridgeUrl, null,
+                    bridgeUrl.toLowerCase(Locale.ROOT).startsWith("http://127.0.0.1")
+                            || bridgeUrl.toLowerCase(Locale.ROOT).startsWith("http://localhost"));
+            if (!isAdded() || binding == null) return;
+            requireActivity().runOnUiThread(() -> {
+                if (!isAdded() || binding == null) return;
+                if (bs.reachable) {
+                    String ver = bs.version.isEmpty() ? "" : (" v" + bs.version);
+                    binding.bridgeStatusText.setText("Online" + ver + " at " + bridgeUrl);
+                    if (showToast) SketchwareUtil.toast("AntiGem Bridge Online" + ver);
+                } else {
+                    binding.bridgeStatusText.setText("Offline at " + bridgeUrl + " (API keys & PKCE work directly)");
+                    if (showToast) SketchwareUtil.toastError("Bridge offline at " + bridgeUrl);
+                }
+            });
+        });
     }
 
     private void consumePendingOAuthCallback() {
@@ -159,7 +233,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
 
         int connectedCount = 0;
         int attentionCount = 0;
-        String activeName = getString(R.string.ai_accounts_summary_none_active);
+        AIProviderManager.ManagedAccountItem activeItem = null;
         for (AIProviderManager.ManagedAccountItem item : accounts) {
             ProviderConnectionStatus status = item.getSession().getStatus();
             if (status == ProviderConnectionStatus.ACTIVE || status == ProviderConnectionStatus.CONNECTED) {
@@ -170,11 +244,96 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
                 attentionCount++;
             }
             if (item.isActive()) {
-                activeName = item.getConfig().getName();
+                activeItem = item;
             }
         }
+        String activeName = activeItem != null
+                ? activeItem.getConfig().getName()
+                : getString(R.string.ai_accounts_summary_none_active);
         binding.accountsSummaryBar.setText(getString(
                 R.string.ai_accounts_status_summary, connectedCount, attentionCount, activeName));
+
+        renderHeroProfile(activeItem, accounts);
+    }
+
+    private void renderHeroProfile(@Nullable AIProviderManager.ManagedAccountItem activeItem,
+                                   @NonNull List<AIProviderManager.ManagedAccountItem> allAccounts) {
+        if (activeItem == null) {
+            binding.heroAvatarLetter.setText("A");
+            binding.heroDisplayName.setText(R.string.ai_accounts_summary_none_active);
+            binding.heroAccountEmail.setText("Tap Antigravity, Claude, Codex, Gemini or any provider below");
+            binding.heroPlanPill.setText("Not Signed In");
+            binding.heroStatusLine.setText("Ready for Direct Login");
+            binding.heroQuotaLine.setText(R.string.ai_accounts_quota_none);
+            binding.btnHeroSignOut.setEnabled(false);
+            binding.btnHeroSwitch.setEnabled(!allAccounts.isEmpty());
+            binding.btnHeroSwitch.setOnClickListener(v -> showSwitchAccountDialog(allAccounts));
+            return;
+        }
+
+        AiProviderConfig cfg = activeItem.getConfig();
+        AccountSession session = activeItem.getSession();
+        String display = !session.getAccountDisplayName().isEmpty()
+                ? session.getAccountDisplayName() : cfg.getName();
+        String emailOrId = !session.getAccountIdentifier().isEmpty()
+                ? session.getAccountIdentifier()
+                : (!cfg.getAccountLabel().isEmpty() ? cfg.getAccountLabel() : cfg.getProviderType().getDisplayName());
+
+        binding.heroAvatarLetter.setText(display.isEmpty() ? "A" : display.substring(0, 1).toUpperCase(Locale.ROOT));
+        binding.heroDisplayName.setText(display);
+        binding.heroAccountEmail.setText(emailOrId);
+
+        String planText = !session.getPlanLabel().isEmpty()
+                ? session.getPlanLabel()
+                : (cfg.getProviderType().getShortTag() + " • " + cfg.getAuthMethod().getDisplayName());
+        binding.heroPlanPill.setText(planText);
+
+        String verSuffix = !session.getAgentVersion().isEmpty() ? (" · " + session.getAgentVersion()) : "";
+        binding.heroStatusLine.setText("Status: " + session.getStatus().getLabel()
+                + " · " + cfg.getModelId() + verSuffix);
+
+        String usage = SessionUsageTracker.getInstance().formatCompactSummary(cfg.getId());
+        if (!session.getQuotaSummary().isEmpty()) {
+            binding.heroQuotaLine.setText(session.getQuotaSummary());
+        } else if (!usage.isEmpty()) {
+            binding.heroQuotaLine.setText("Session telemetry: " + usage);
+        } else {
+            binding.heroQuotaLine.setText(R.string.ai_accounts_quota_none);
+        }
+
+        binding.btnHeroSwitch.setEnabled(allAccounts.size() > 1);
+        binding.btnHeroSwitch.setOnClickListener(v -> showSwitchAccountDialog(allAccounts));
+        binding.btnHeroSignOut.setEnabled(true);
+        binding.btnHeroSignOut.setOnClickListener(v -> confirmDisconnect(activeItem));
+    }
+
+    private void showSwitchAccountDialog(@NonNull List<AIProviderManager.ManagedAccountItem> accounts) {
+        if (accounts.isEmpty()) return;
+        String[] labels = new String[accounts.size()];
+        int checked = -1;
+        for (int i = 0; i < accounts.size(); i++) {
+            AIProviderManager.ManagedAccountItem it = accounts.get(i);
+            String id = !it.getSession().getAccountIdentifier().isEmpty()
+                    ? it.getSession().getAccountIdentifier() : it.getConfig().getModelId();
+            labels[i] = it.getConfig().getName() + " (" + id + ")";
+            if (it.isActive()) checked = i;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.ai_accounts_switch_account)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    AIProviderManager.ManagedAccountItem picked = accounts.get(which);
+                    providerManager.setActiveProvider(picked.getConfig().getId());
+                    SketchwareUtil.toast(getString(R.string.ai_providers_activated, picked.getConfig().getName()));
+                    refreshList();
+                    d.dismiss();
+                })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show();
+    }
+
+    private void openDirectLogin(@NonNull ProviderType type, @Nullable String presetHint) {
+        DirectLoginBottomSheet.newInstance(type, presetHint)
+                .show(getChildFragmentManager(), "direct_login");
     }
 
     private void openEditor(@Nullable String providerId, @Nullable ProviderType presetType) {
@@ -259,7 +418,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
         }
         if (!providerManager.getCredentialStore().hasOAuthRefreshToken(provider.getId())) {
             SketchwareUtil.toast("Opening sign-in options to renew session...");
-            openEditor(provider.getId(), null);
+            openDirectLogin(provider.getProviderType(), null);
             return;
         }
         SketchwareUtil.toast("Refreshing OAuth 2.0 session...");
@@ -359,36 +518,34 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
                     : (!cfg.getAccountLabel().isEmpty() ? cfg.getAccountLabel() : cfg.getProviderType().getDisplayName());
             holder.binding.providerAccountIdentifier.setText(identifier);
 
-            // Neon Status Card & Pill Coloring (Light Blue = Active, Light Green = Connected, Light Red = Attention)
-            int cardBg;
-            int badgeBg;
+            int primaryColor = MaterialColors.getColor(holder.itemView, androidx.appcompat.R.attr.colorPrimary, Color.BLUE);
+            int secondaryColor = MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorSecondary, Color.GREEN);
+            int errorColor = MaterialColors.getColor(holder.itemView, androidx.appcompat.R.attr.colorError, Color.RED);
+            int outlineColor = MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOutline, Color.GRAY);
+            int neutralTextColor = MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY);
+
+            int strokeColor;
             int badgeTextColor;
             switch (status) {
                 case ACTIVE -> {
-                    cardBg = R.drawable.bg_neon_card_blue;
-                    badgeBg = R.drawable.bg_neon_pill_blue;
-                    badgeTextColor = R.color.ai_neon_blue;
+                    strokeColor = primaryColor;
+                    badgeTextColor = primaryColor;
                 }
                 case CONNECTED -> {
-                    cardBg = R.drawable.bg_neon_card_green;
-                    badgeBg = R.drawable.bg_neon_pill_green;
-                    badgeTextColor = R.color.ai_neon_green;
+                    strokeColor = secondaryColor;
+                    badgeTextColor = secondaryColor;
                 }
                 case EXPIRED, ERROR, AUTH_REQUIRED -> {
-                    cardBg = R.drawable.bg_neon_card_red;
-                    badgeBg = R.drawable.bg_neon_pill_red;
-                    badgeTextColor = R.color.ai_neon_red;
+                    strokeColor = errorColor;
+                    badgeTextColor = errorColor;
                 }
                 default -> {
-                    cardBg = R.drawable.bg_neon_card_surface;
-                    badgeBg = R.drawable.bg_neon_pill_blue;
-                    badgeTextColor = R.color.ai_neon_text_secondary;
+                    strokeColor = outlineColor;
+                    badgeTextColor = neutralTextColor;
                 }
             }
-            holder.binding.cardRoot.setBackgroundResource(cardBg);
-            holder.binding.providerStatusBadge.setBackgroundResource(badgeBg);
-            holder.binding.providerStatusBadge.setTextColor(
-                    ContextCompat.getColor(holder.itemView.getContext(), badgeTextColor));
+            holder.binding.cardRoot.setStrokeColor(strokeColor);
+            holder.binding.providerStatusBadge.setTextColor(badgeTextColor);
             holder.binding.providerStatusBadge.setText(status.getLabel());
 
             holder.binding.providerPresetChip.setText(cfg.getProviderType().getShortTag());
@@ -398,8 +555,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
             String masked = item.getMaskedCredential();
             if (cfg.getAuthMethod() == ProviderAuthMethod.NONE) {
                 holder.binding.providerSecretStatus.setText(R.string.ai_providers_auth_none_label);
-                holder.binding.providerSecretStatus.setTextColor(
-                        ContextCompat.getColor(holder.itemView.getContext(), R.color.ai_neon_text_secondary));
+                holder.binding.providerSecretStatus.setTextColor(neutralTextColor);
             } else if (!masked.isEmpty()) {
                 String expiryNote = session.getTokenExpiresAtMs() > 0L
                         ? " • exp " + DateFormat.getTimeInstance(DateFormat.SHORT)
@@ -407,16 +563,13 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
                         : "";
                 holder.binding.providerSecretStatus.setText(
                         getString(R.string.ai_providers_key_saved, masked) + expiryNote);
-                holder.binding.providerSecretStatus.setTextColor(ContextCompat.getColor(
-                        holder.itemView.getContext(),
-                        status == ProviderConnectionStatus.EXPIRED ? R.color.ai_neon_red : R.color.ai_neon_green));
+                holder.binding.providerSecretStatus.setTextColor(
+                        status == ProviderConnectionStatus.EXPIRED ? errorColor : secondaryColor);
             } else {
                 holder.binding.providerSecretStatus.setText(R.string.ai_providers_key_missing);
-                holder.binding.providerSecretStatus.setTextColor(
-                        ContextCompat.getColor(holder.itemView.getContext(), R.color.ai_neon_red));
+                holder.binding.providerSecretStatus.setTextColor(errorColor);
             }
 
-            // Show Model Capabilities & Cumulative Session Usage Telemetry
             String capText = "";
             for (ProviderModelInfo m : item.getAvailableModels()) {
                 if (m.getId().equals(cfg.getModelId())) {
@@ -443,15 +596,13 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
                 holder.binding.providerTestStatus.setVisibility(View.VISIBLE);
                 holder.binding.providerTestStatus.setText(
                         result.getMessage() + " (" + result.getLatencyMs() + " ms)");
-                holder.binding.providerTestStatus.setTextColor(ContextCompat.getColor(
-                        holder.itemView.getContext(),
-                        result.isSuccess() ? R.color.ai_neon_green : R.color.ai_neon_red));
+                holder.binding.providerTestStatus.setTextColor(
+                        result.isSuccess() ? secondaryColor : errorColor);
             } else if (!session.getStatusMessage().isEmpty()
                     && (status == ProviderConnectionStatus.ERROR || status == ProviderConnectionStatus.EXPIRED)) {
                 holder.binding.providerTestStatus.setVisibility(View.VISIBLE);
                 holder.binding.providerTestStatus.setText(session.getStatusMessage());
-                holder.binding.providerTestStatus.setTextColor(
-                        ContextCompat.getColor(holder.itemView.getContext(), R.color.ai_neon_red));
+                holder.binding.providerTestStatus.setTextColor(errorColor);
             } else {
                 holder.binding.providerTestStatus.setVisibility(View.GONE);
             }
@@ -518,7 +669,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
             holder.binding.availAuthMethods.setText(meta.getAuthSummary());
             holder.binding.availComplianceNote.setText(meta.getComplianceNote());
             holder.binding.btnConnectProvider.setOnClickListener(
-                    v -> openEditor(null, meta.getProviderType()));
+                    v -> openDirectLogin(meta.getProviderType(), null));
         }
 
         @Override

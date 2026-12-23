@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Clean Porcelain Light Interface (Agent Hub Reference Palette) -->
+    <color name="ai_light_canvas">#F6F8FB</color>
+    <color name="ai_light_surface">#FFFFFF</color>
+    <color name="ai_light_surface_elevated">#F0F4F9</color>
+    <color name="ai_light_surface_high">#E6EDF5</color>
+    <color name="ai_light_divider">#DCE4EE</color>
+
+    <color name="ai_light_text_primary">#111827</color>
+    <color name="ai_light_text_secondary">#4B5563</color>
+    <color name="ai_light_text_muted">#6B7280</color>
+
+    <color name="ai_light_blue">#2563EB</color>
+    <color name="ai_light_blue_tint">#E8F0FE</color>
+    <color name="ai_light_on_blue">#FFFFFF</color>
+
+    <color name="ai_light_green">#15803D</color>
+    <color name="ai_light_green_tint">#E6F7ED</color>
+    <color name="ai_light_on_green">#FFFFFF</color>
+
+    <color name="ai_light_red">#DC2626</color>
+    <color name="ai_light_red_tint">#FEECEC</color>
+    <color name="ai_light_on_red">#FFFFFF</color>
+</resources>

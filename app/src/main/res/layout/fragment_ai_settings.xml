@@ -152,7 +152,7 @@
             android:layout_marginTop="24dp"
             android:text="@string/ai_settings_provider_routing_section"
             android:textAppearance="?attr/textAppearanceTitleSmall"
-            android:textColor="@color/ai_neon_blue" />
+            android:textColor="?attr/colorPrimary" />
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/selection_mode_layout"
@@ -196,7 +196,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="@color/ai_neon_text_secondary" />
+                android:textColor="?attr/colorOnSurfaceVariant" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_pick_fallbacks"
@@ -212,7 +212,7 @@
             android:layout_marginTop="24dp"
             android:text="@string/ai_settings_automation_section"
             android:textAppearance="?attr/textAppearanceTitleSmall"
-            android:textColor="@color/ai_neon_green" />
+            android:textColor="?attr/colorSecondary" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/switch_prompt_variables"
@@ -245,6 +245,45 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:text="@string/ai_settings_manage_slash_btn" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/ai_settings_theme_section"
+            android:textAppearance="?attr/textAppearanceTitleSmall"
+            android:textColor="?attr/colorPrimary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_light_theme"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Clean White Material 3 Interface (Light Theme)" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/bridge_url_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/ai_accounts_bridge_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/input_bridge_url"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:inputType="textUri"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_open_mcp_advanced"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/ai_settings_open_mcp_btn" />
 
         <LinearLayout
             android:layout_width="match_parent"

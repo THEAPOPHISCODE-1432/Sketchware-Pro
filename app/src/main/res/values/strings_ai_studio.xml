@@ -21,8 +21,10 @@
     <string name="ai_studio_nav_build_desc">Compile APKs/AABs via ProjectBuilder, inspect logs, diagnose errors and auto-fix issues.</string>
     <string name="ai_studio_nav_mcp">MCP Servers</string>
     <string name="ai_studio_nav_mcp_desc">Connect Model Context Protocol servers, discover tools/resources/prompts with explicit approval.</string>
-    <string name="ai_studio_nav_providers">AI Accounts</string>
-    <string name="ai_studio_nav_providers_desc">Connect Google Gemini, Antigravity, Anthropic Claude, OpenAI, GitHub / Copilot, and Custom APIs securely.</string>
+    <string name="ai_studio_nav_providers">Accounts</string>
+    <string name="ai_studio_nav_providers_desc">Direct login &amp; account manager for Antigravity, Claude, Codex, OpenCode, Gemini, DeepSeek, GitHub &amp; GitLab.</string>
+    <string name="ai_studio_nav_agents">Agents</string>
+    <string name="ai_studio_nav_agents_desc">Select and control Antigravity, Claude Code, OpenCode, Codex, DeepSeek Harness, and On-Device AI agents.</string>
     <string name="ai_studio_nav_settings">Settings</string>
     <string name="ai_studio_nav_settings_desc">Customize system prompt, instructions, defaults and safety guardrails.</string>
 
@@ -390,4 +392,37 @@
     <string name="ai_settings_prompt_vars_hint">Custom Variables (key=value per line; built-in: {{sent_date}}, {{sent_time}}, {{timezone}}, {{lang}}, {{app_name}}, {{package_name}})</string>
     <string name="ai_settings_manage_slash_btn">Manage /Slash Commands</string>
     <string name="ai_settings_add_slash_btn">Add /Command</string>
+
+    <!-- Phase 2: Agent Hub, Direct Login (No-MCP), Accounts Profile & Dual Themes -->
+    <string name="ai_theme_light">Light White</string>
+    <string name="ai_theme_dark">Dark Neon</string>
+    <string name="ai_theme_toggle_desc">Interface Theme</string>
+    <string name="ai_accounts_quick_login_section">Direct Account Login (No MCP Needed)</string>
+    <string name="ai_accounts_sign_out">Sign Out</string>
+    <string name="ai_accounts_switch_account">Switch Account</string>
+    <string name="ai_accounts_plan_default">Connected Account</string>
+    <string name="ai_accounts_quota_none">Usage telemetry updates when Bridge or API reports limits</string>
+    <string name="ai_accounts_bridge_card_title">AntiGem Bridge Server (Optional Direct CLI Login)</string>
+    <string name="ai_accounts_bridge_hint">Bridge Base URL (e.g. http://127.0.0.1:1234)</string>
+    <string name="ai_accounts_bridge_test">Check Bridge</string>
+    <string name="ai_accounts_bridge_save">Save Bridge URL</string>
+    <string name="ai_accounts_add_account">Add Account</string>
+    <string name="ai_direct_login_title">Sign in to %1$s</string>
+    <string name="ai_direct_login_bridge_btn">Sign in via Browser (AntiGem Bridge)</string>
+    <string name="ai_direct_login_bridge_check">Check Signed-In Account</string>
+    <string name="ai_direct_login_pkce_btn">Continue with Google / Browser OAuth</string>
+    <string name="ai_direct_login_key_hint">API Key or Access Token</string>
+    <string name="ai_direct_login_connect_btn">Verify &amp; Connect</string>
+    <string name="ai_direct_login_advanced_btn">Advanced HTTP, Headers &amp; Timeout…</string>
+    <string name="ai_agents_hero_title">AI Coding Agents</string>
+    <string name="ai_agents_hero_sub">Manage standalone API and Bridge-backed agents. Uninstalled CLI binaries report real status without simulation.</string>
+    <string name="ai_agents_enabled">Enable Agent</string>
+    <string name="ai_agents_start">Start</string>
+    <string name="ai_agents_stop">Stop</string>
+    <string name="ai_agents_restart">Restart</string>
+    <string name="ai_agents_logs">Logs</string>
+    <string name="ai_agents_open_chat">Use in Chat</string>
+    <string name="ai_agents_refresh">Refresh Status</string>
+    <string name="ai_settings_theme_section">Theme &amp; Bridge Settings</string>
+    <string name="ai_settings_open_mcp_btn">Advanced: MCP Servers</string>
 </resources>

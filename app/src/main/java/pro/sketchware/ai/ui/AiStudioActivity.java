@@ -14,6 +14,9 @@ import com.google.android.material.tabs.TabLayout;
 import pro.sketchware.R;
 import pro.sketchware.ai.model.AiGenerationMode;
 import pro.sketchware.ai.model.AiStudioSection;
+import pro.sketchware.ai.model.AiStudioSettings;
+import pro.sketchware.ai.providers.AIProviderManager;
+import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.databinding.ActivityAiStudioBinding;
 import pro.sketchware.utility.UI;
 
@@ -63,6 +66,10 @@ public class AiStudioActivity extends BaseAppCompatActivity {
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
+        AiStudioSettings initialSettings = new AiProviderRepository(this).getSettings();
+        setTheme(initialSettings.isLightTheme()
+                ? R.style.Theme_SketchwarePro_AiStudio_Light
+                : R.style.Theme_SketchwarePro_AiStudio);
         enableEdgeToEdgeNoContrast();
         super.onCreate(savedInstanceState);
         binding = ActivityAiStudioBinding.inflate(getLayoutInflater());
@@ -78,9 +85,10 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         } else {
             projectId = getIntent().getStringExtra(EXTRA_SC_ID);
             String extraSection = getIntent().getStringExtra(EXTRA_SECTION);
+            boolean hasAnyAccount = !new AIProviderManager(this).listManagedAccounts().isEmpty();
             currentSection = extraSection != null
                     ? AiStudioSection.fromKey(extraSection)
-                    : AiStudioSection.AI_CHAT;
+                    : (hasAnyAccount ? AiStudioSection.AI_CHAT : AiStudioSection.AI_PROVIDERS);
             String extraMode = getIntent().getStringExtra(EXTRA_INITIAL_MODE);
             if (extraMode != null) {
                 try {
@@ -119,6 +127,15 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         selectSection(section, true);
     }
 
+    public void applyThemeAndRecreate(boolean lightTheme) {
+        AiProviderRepository repo = new AiProviderRepository(this);
+        AiStudioSettings updated = repo.getSettings().toBuilder()
+                .themeMode(lightTheme ? AiStudioSettings.THEME_LIGHT_WHITE : AiStudioSettings.THEME_DARK_NEON)
+                .build();
+        repo.saveSettings(updated);
+        recreate();
+    }
+
     public void switchProjectAndNavigate(@NonNull String newProjectId,
                                          @NonNull AiStudioSection section) {
         this.projectId = newProjectId.trim();
@@ -145,7 +162,7 @@ public class AiStudioActivity extends BaseAppCompatActivity {
 
     private void setupTabs() {
         updatingTabs = true;
-        for (AiStudioSection section : AiStudioSection.values()) {
+        for (AiStudioSection section : AiStudioSection.visibleTabs()) {
             TabLayout.Tab tab = binding.aiTabs.newTab()
                     .setText(section.getTitleRes())
                     .setIcon(section.getIconRes())
@@ -197,6 +214,8 @@ public class AiStudioActivity extends BaseAppCompatActivity {
 
     private Fragment createFragmentForSection(@NonNull AiStudioSection section) {
         return switch (section) {
+            case AI_PROVIDERS -> new AiProvidersFragment();
+            case AGENTS -> AiAgentsFragment.newInstance();
             case AI_CHAT -> AiChatFragment.newInstance(projectId);
             case APP_BUILDER -> AiAppBuilderFragment.newInstance(projectId);
             case UI_DESIGNER -> AiUiDesignerFragment.newInstance(projectId);
@@ -210,7 +229,6 @@ public class AiStudioActivity extends BaseAppCompatActivity {
             }
             case BUILD_MANAGER -> AiBuildManagerFragment.newInstance(projectId);
             case MCP_SERVERS -> new AiMcpServersFragment();
-            case AI_PROVIDERS -> new AiProvidersFragment();
             case SETTINGS -> new AiSettingsFragment();
         };
     }

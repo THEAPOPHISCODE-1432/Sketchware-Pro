@@ -19,6 +19,9 @@ public final class AccountSession {
     private final long lastVerifiedAtMs;
     private final boolean hasRefreshToken;
     private final String scopes;
+    private final String planLabel;
+    private final String quotaSummary;
+    private final String agentVersion;
 
     private AccountSession(Builder builder) {
         this.providerId = builder.providerId;
@@ -31,6 +34,9 @@ public final class AccountSession {
         this.lastVerifiedAtMs = builder.lastVerifiedAtMs;
         this.hasRefreshToken = builder.hasRefreshToken;
         this.scopes = builder.scopes;
+        this.planLabel = builder.planLabel;
+        this.quotaSummary = builder.quotaSummary;
+        this.agentVersion = builder.agentVersion;
     }
 
     public String getProviderId() {
@@ -77,6 +83,21 @@ public final class AccountSession {
         return scopes != null ? scopes : "";
     }
 
+    @NonNull
+    public String getPlanLabel() {
+        return planLabel != null ? planLabel : "";
+    }
+
+    @NonNull
+    public String getQuotaSummary() {
+        return quotaSummary != null ? quotaSummary : "";
+    }
+
+    @NonNull
+    public String getAgentVersion() {
+        return agentVersion != null ? agentVersion : "";
+    }
+
     public boolean isTokenExpired(long nowMs, long safetyWindowMs) {
         if (tokenExpiresAtMs <= 0L) {
             return false;
@@ -99,6 +120,9 @@ public final class AccountSession {
         private long lastVerifiedAtMs = 0L;
         private boolean hasRefreshToken = false;
         private String scopes = "";
+        private String planLabel = "";
+        private String quotaSummary = "";
+        private String agentVersion = "";
 
         public Builder() {
         }
@@ -114,6 +138,9 @@ public final class AccountSession {
             this.lastVerifiedAtMs = source.lastVerifiedAtMs;
             this.hasRefreshToken = source.hasRefreshToken;
             this.scopes = source.scopes;
+            this.planLabel = source.planLabel;
+            this.quotaSummary = source.quotaSummary;
+            this.agentVersion = source.agentVersion;
         }
 
         public Builder providerId(String providerId) {
@@ -163,6 +190,21 @@ public final class AccountSession {
 
         public Builder scopes(@Nullable String scopes) {
             this.scopes = scopes != null ? scopes.trim() : "";
+            return this;
+        }
+
+        public Builder planLabel(@Nullable String planLabel) {
+            this.planLabel = planLabel != null ? planLabel.trim() : "";
+            return this;
+        }
+
+        public Builder quotaSummary(@Nullable String quotaSummary) {
+            this.quotaSummary = quotaSummary != null ? quotaSummary.trim() : "";
+            return this;
+        }
+
+        public Builder agentVersion(@Nullable String agentVersion) {
+            this.agentVersion = agentVersion != null ? agentVersion.trim() : "";
             return this;
         }
 

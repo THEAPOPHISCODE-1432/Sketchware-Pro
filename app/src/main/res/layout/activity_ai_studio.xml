@@ -3,40 +3,40 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/ai_neon_canvas"
+    android:background="?android:attr/colorBackground"
     android:orientation="vertical">
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/ai_toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/ai_neon_surface"
+        android:background="?attr/colorSurface"
         android:minHeight="?attr/actionBarSize"
         app:navigationIcon="?attr/homeAsUpIndicator"
-        app:navigationIconTint="@color/ai_neon_blue"
+        app:navigationIconTint="?attr/colorPrimary"
         app:subtitle="@string/ai_studio_global_workspace"
-        app:subtitleTextColor="@color/ai_neon_green"
+        app:subtitleTextColor="?attr/colorSecondary"
         app:title="@string/ai_studio_title"
-        app:titleTextColor="@color/ai_neon_text_primary" />
+        app:titleTextColor="?attr/colorOnSurface" />
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/ai_tabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/ai_neon_canvas"
-        app:tabIndicatorColor="@color/ai_neon_blue"
+        android:background="?attr/colorSurface"
+        app:tabIndicatorColor="?attr/colorPrimary"
         app:tabIndicatorFullWidth="false"
         app:tabIndicatorHeight="3dp"
         app:tabInlineLabel="true"
         app:tabMode="scrollable"
-        app:tabRippleColor="@color/ai_neon_blue_tint"
-        app:tabSelectedTextColor="@color/ai_neon_blue"
-        app:tabTextColor="@color/ai_neon_text_secondary" />
+        app:tabRippleColor="?attr/colorPrimaryContainer"
+        app:tabSelectedTextColor="?attr/colorPrimary"
+        app:tabTextColor="?attr/colorOnSurfaceVariant" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/ai_neon_blue_border" />
+        android:background="?attr/colorOutline" />
 
     <FrameLayout
         android:id="@+id/ai_content_container"

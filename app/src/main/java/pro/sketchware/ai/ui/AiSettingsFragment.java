@@ -20,6 +20,7 @@ import java.util.Map;
 
 import pro.sketchware.R;
 import pro.sketchware.ai.model.AiProviderConfig;
+import pro.sketchware.ai.model.AiStudioSection;
 import pro.sketchware.ai.model.AiStudioSettings;
 import pro.sketchware.ai.prompt.PromptVariableEngine;
 import pro.sketchware.ai.prompt.SlashCommand;
@@ -64,6 +65,11 @@ public class AiSettingsFragment extends Fragment {
         slashCommandRegistry = new SlashCommandRegistry(
                 new AiProviderRepository.SharedPrefsConfigStorage(requireContext()));
         binding.btnManageSlashCommands.setOnClickListener(v -> showSlashCommandsDialog());
+        binding.btnOpenMcpAdvanced.setOnClickListener(v -> {
+            if (getActivity() instanceof AiStudioActivity studio) {
+                studio.navigateToSection(AiStudioSection.MCP_SERVERS);
+            }
+        });
         binding.dropdownSelectionMode.setAdapter(new ArrayAdapter<>(
                 requireContext(), android.R.layout.simple_list_item_1, SELECTION_MODE_LABELS));
         binding.dropdownSelectionMode.setOnItemClickListener((p, v, pos, id) -> {
@@ -120,6 +126,8 @@ public class AiSettingsFragment extends Fragment {
             varLines.append(e.getKey()).append('=').append(e.getValue());
         }
         binding.inputPromptVariables.setText(varLines.toString());
+        binding.switchLightTheme.setChecked(settings.isLightTheme());
+        binding.inputBridgeUrl.setText(settings.getBridgeBaseUrl());
     }
 
     private void showSlashCommandsDialog() {
@@ -272,6 +280,10 @@ public class AiSettingsFragment extends Fragment {
             return;
         }
 
+        String bridgeUrl = textOf(binding.inputBridgeUrl);
+        boolean nextLightTheme = binding.switchLightTheme.isChecked();
+        boolean themeChanged = nextLightTheme != repository.getSettings().isLightTheme();
+
         AiStudioSettings updated = repository.getSettings().toBuilder()
                 .systemPrompt(textOf(binding.inputSystemPrompt))
                 .customInstructions(textOf(binding.inputCustomInstructions))
@@ -287,11 +299,16 @@ public class AiSettingsFragment extends Fragment {
                 .fallbackProviderIds(selectedFallbackIds)
                 .promptVariablesEnabled(binding.switchPromptVariables.isChecked())
                 .promptVariables(parsedVars)
+                .themeMode(nextLightTheme ? AiStudioSettings.THEME_LIGHT_WHITE : AiStudioSettings.THEME_DARK_NEON)
+                .bridgeBaseUrl(bridgeUrl)
                 .build();
 
         try {
             repository.saveSettings(updated);
             SketchwareUtil.toast(getString(R.string.ai_settings_saved));
+            if (themeChanged && getActivity() instanceof AiStudioActivity studio) {
+                studio.applyThemeAndRecreate(nextLightTheme);
+            }
         } catch (IllegalArgumentException e) {
             String msg = e.getMessage() != null ? e.getMessage() : "Invalid value";
             if (msg.contains("Temperature")) {
