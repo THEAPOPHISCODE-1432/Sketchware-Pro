@@ -121,7 +121,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void renderHeaderAndSections() {
-        ProviderMetadata meta = providerManager.getRegistry().getMetadata(family);
+        ProviderMetadata meta = providerManager.getRegistry().getAdapter(family).getMetadata();
         String displayTitle = meta.getTitle();
         if ("deepseek".equalsIgnoreCase(presetHint)) displayTitle = "DeepSeek Harness";
         else if ("opencode".equalsIgnoreCase(presetHint)) displayTitle = "OpenCode / Compatible";
@@ -162,7 +162,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
 
         setupPresetDropdownIfNeeded();
         binding.dlInputModel.setText(selectedCatalogPreset != null
-                ? selectedCatalogPreset.modelId
+                ? selectedCatalogPreset.defaultModel
                 : family.getDefaultModelId());
 
         if (family == ProviderType.ANTHROPIC_CLAUDE) {
@@ -194,7 +194,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
         filteredPresets.clear();
         if (family == ProviderType.CUSTOM_COMPATIBLE) {
             for (ProviderPresetCatalog.PresetEntry entry : ProviderPresetCatalog.listPresets()) {
-                String lower = entry.name.toLowerCase(Locale.ROOT);
+                String lower = entry.providerName.toLowerCase(Locale.ROOT);
                 if ("deepseek".equalsIgnoreCase(presetHint) && !lower.contains("deepseek")) continue;
                 filteredPresets.add(entry);
             }
@@ -211,7 +211,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
             selectedCatalogPreset = filteredPresets.get(0);
             if ("ollama".equalsIgnoreCase(presetHint)) {
                 for (ProviderPresetCatalog.PresetEntry e : filteredPresets) {
-                    if (e.name.toLowerCase(Locale.ROOT).contains("ollama")) {
+                    if (e.providerName.toLowerCase(Locale.ROOT).contains("ollama")) {
                         selectedCatalogPreset = e;
                         break;
                     }
@@ -220,7 +220,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
             binding.dlDropdownPreset.setText(selectedCatalogPreset.label, false);
             binding.dlDropdownPreset.setOnItemClickListener((p, v, pos, id) -> {
                 selectedCatalogPreset = filteredPresets.get(pos);
-                binding.dlInputModel.setText(selectedCatalogPreset.modelId);
+                binding.dlInputModel.setText(selectedCatalogPreset.defaultModel);
                 binding.dlKeyLayout.setVisibility(
                         selectedCatalogPreset.authMethod == ProviderAuthMethod.NONE ? View.GONE : View.VISIBLE);
             });
@@ -441,7 +441,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                 return;
             }
             binding.dlClientIdLayout.setError(null);
-            AiProviderConfig draft = providerManager.getRegistry().getMetadata(ProviderType.GITHUB_COPILOT)
+            AiProviderConfig draft = providerManager.getRegistry().getAdapter(ProviderType.GITHUB_COPILOT).getMetadata()
                     .createDefaultConfig("GitHub Account")
                     .toBuilder()
                     .authMethod(ProviderAuthMethod.GITHUB_DEVICE_FLOW)
@@ -506,7 +506,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
             providerManager.getRepository().saveSettings(updated);
         }
 
-        AiProviderConfig draft = providerManager.getRegistry().getMetadata(family)
+        AiProviderConfig draft = providerManager.getRegistry().getAdapter(family).getMetadata()
                 .createDefaultConfig(family.getDisplayName())
                 .toBuilder()
                 .authMethod(ProviderAuthMethod.OAUTH2_PKCE)
@@ -574,7 +574,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
         AiProviderConfig.Builder b;
         if (selectedCatalogPreset != null) {
             b = new AiProviderConfig.Builder()
-                    .name(selectedCatalogPreset.name)
+                    .name(selectedCatalogPreset.providerName)
                     .providerType(selectedCatalogPreset.providerType)
                     .baseUrl(selectedCatalogPreset.baseUrl)
                     .chatCompletionsPath(selectedCatalogPreset.chatPath)
@@ -583,9 +583,9 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                     .authHeaderName(selectedCatalogPreset.authType.getDefaultHeaderName())
                     .authMethod(selectedCatalogPreset.authMethod)
                     .allowLocalCleartext(selectedCatalogPreset.allowLocalCleartext)
-                    .reasoningEffort(selectedCatalogPreset.defaultReasoningEffort);
+                    .reasoningEffort(selectedCatalogPreset.defaultEffort);
         } else {
-            b = providerManager.getRegistry().getMetadata(family)
+            b = providerManager.getRegistry().getAdapter(family).getMetadata()
                     .createDefaultConfig(family.getDisplayName())
                     .toBuilder()
                     .authMethod(family == ProviderType.GOOGLE_GEMINI || family == ProviderType.ANTHROPIC_CLAUDE
@@ -638,7 +638,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
     private void saveAntigravityBridgeAccount(BridgeHubClient.AntigravityAccountsState agy,
                                               BridgeHubClient.QuotaSnapshot quota) {
         String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
-        AiProviderConfig cfg = providerManager.getRegistry().getMetadata(ProviderType.ANTIGEM_BRIDGE)
+        AiProviderConfig cfg = providerManager.getRegistry().getAdapter(ProviderType.ANTIGEM_BRIDGE).getMetadata()
                 .createDefaultConfig("Antigravity (Bridge)")
                 .toBuilder()
                 .baseUrl(bridgeUrl)
@@ -666,7 +666,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
     private void saveBridgeConnectedProvider(String name, String label, String version,
                                              String email, String plan) {
         String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
-        AiProviderConfig cfg = providerManager.getRegistry().getMetadata(ProviderType.ANTIGEM_BRIDGE)
+        AiProviderConfig cfg = providerManager.getRegistry().getAdapter(ProviderType.ANTIGEM_BRIDGE).getMetadata()
                 .createDefaultConfig(name)
                 .toBuilder()
                 .baseUrl(bridgeUrl)

@@ -113,7 +113,7 @@ public final class AgentRuntimeManager {
         AgentConfigState cfg = agentRegistry.getAgent(kind);
         appendLog(kind, "Stopping " + kind.getDisplayName() + "...");
         if (cfg.getRuntimeTarget() == RuntimeTargetMode.ANDROID_NATIVE_API) {
-            providerManager.cancelAllChats();
+            providerManager.getStreamingManager().cancelAll();
             appendLog(kind, "Cancelled in-flight in-app AI streams.");
             return refreshStatus(kind, false);
         }
@@ -134,7 +134,7 @@ public final class AgentRuntimeManager {
         AgentConfigState cfg = agentRegistry.getAgent(kind);
         appendLog(kind, "Restarting " + kind.getDisplayName() + "...");
         if (cfg.getRuntimeTarget() == RuntimeTargetMode.ANDROID_NATIVE_API) {
-            providerManager.cancelAllChats();
+            providerManager.getStreamingManager().cancelAll();
             return startAgent(kind);
         }
         String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
