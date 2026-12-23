@@ -47,6 +47,7 @@ import pro.sketchware.ai.security.SecureCredentialStore;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -277,7 +278,7 @@ public class AdvancedCapabilitiesAndAutomationTest {
                 .name("Google Gemini")
                 .providerType(ProviderType.GOOGLE_GEMINI)
                 .authMethod(ProviderAuthMethod.API_KEY)
-                .authType(AuthType.API_KEY)
+                .authType(AuthType.API_KEY_HEADER)
                 .authHeaderName("x-goog-api-key")
                 .modelId("gemini-2.5-pro")
                 .streamingEnabled(false)
@@ -331,7 +332,11 @@ public class AdvancedCapabilitiesAndAutomationTest {
             assertTrue(done.await(5, TimeUnit.SECONDS));
             assertEquals(0, errors.get());
             assertEquals("Recovered after 503", reply.get());
-            assertEquals(2, server.getRequestCount());
+            RecordedRequest r1 = server.takeRequest(2, TimeUnit.SECONDS);
+            RecordedRequest r2 = server.takeRequest(2, TimeUnit.SECONDS);
+            assertNotNull(r1);
+            assertNotNull(r2);
+            assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS));
         }
     }
 }
