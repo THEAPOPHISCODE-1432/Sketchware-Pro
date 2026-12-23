@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import pro.sketchware.R;
+import pro.sketchware.ai.accounts.BridgeHubClient;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiProviderError;
 import pro.sketchware.ai.model.ProviderAuthMethod;
@@ -31,7 +32,7 @@ import pro.sketchware.ai.security.EndpointValidator;
 import pro.sketchware.ai.security.LogRedactor;
 
 /**
- * Optional external AntiGem IDE Bridge HTTP connector (localhost:1234 or remote HTTPS).
+ * Optional external AntiGem IDE Bridge HTTP connector (localhost:1238/1236/1240/1234 or remote HTTPS).
  * Pairs cleanly with a user's running AntiGem bridge daemon when available without requiring
  * Termux/Go binaries inside Sketchware Pro.
  */
@@ -40,9 +41,9 @@ public final class AntigemBridgeAdapter implements ProviderAdapter {
     private final ProviderMetadata metadata = new ProviderMetadata(
             ProviderType.ANTIGEM_BRIDGE,
             "AntiGem Bridge",
-            "Optional HTTP connector to running AntiGem bridge (localhost:1234 / remote HTTPS)",
+            "Optional HTTP connector to running AntiGem bridge (ports 1238/1236/1240/1234 or remote HTTPS)",
             ProviderType.ANTIGEM_BRIDGE.getOfficialComplianceNote(),
-            "Bearer Token or Local Loopback",
+            "12-char AntiGem CSRF Token or Local Loopback",
             Arrays.asList(ProviderAuthMethod.BEARER_TOKEN, ProviderAuthMethod.NONE),
             R.drawable.ic_ai_logo_bridge
     );
@@ -82,6 +83,7 @@ public final class AntigemBridgeAdapter implements ProviderAdapter {
                     .url(url)
                     .header("Accept", "application/json")
                     .get();
+            BridgeHubClient.applyBridgeAuthHeaders(reqBuilder, credential);
             AiHttpHeaders.apply(reqBuilder, config, credential, customHeaders);
 
             try (Response resp = client.newCall(reqBuilder.build()).execute()) {
@@ -125,10 +127,16 @@ public final class AntigemBridgeAdapter implements ProviderAdapter {
                             @NonNull AiChatHandle handle,
                             @NonNull OkHttpClient httpClient,
                             @NonNull AiChatListener listener) {
+        String path = config.getChatCompletionsPath() != null ? config.getChatCompletionsPath().toLowerCase() : "";
+        if (path.contains("chat/completions")) {
+            new OpenAiProviderAdapter(ProviderType.CUSTOM_COMPATIBLE)
+                    .executeChat(config, credential, customHeaders, request, handle, httpClient, listener);
+            return;
+        }
         AiProviderError err = ErrorHandler.policyLimitation(
                 ProviderType.ANTIGEM_BRIDGE,
-                "AntiGem Bridge pairing verifies your external bridge server without bundling external CLI runtimes.",
-                "Use an OpenAI-compatible bridge proxy path (chat/completions) under Custom API or pick Gemini/Claude/OpenAI directly."
+                "AntiGem Bridge pairs with external CLI tools (AGY/Claude/Codex auth & status) and does not expose an in-app chat completion endpoint directly.",
+                "Select Gemini, Claude, OpenAI, or DeepSeek (with an API key or OpenAI-compatible URL) as your active Chat provider in Accounts."
         );
         try {
             listener.onStarted();

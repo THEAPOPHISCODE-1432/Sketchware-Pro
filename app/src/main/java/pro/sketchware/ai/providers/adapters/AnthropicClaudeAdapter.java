@@ -560,12 +560,16 @@ public final class AnthropicClaudeAdapter implements ProviderAdapter {
         JsonArray messagesArr = new JsonArray();
 
         for (ChatMessage msg : request.getMessages()) {
+            if (msg.getStatus() == ChatMessage.Status.ERROR || msg.getStatus() == ChatMessage.Status.STREAMING) {
+                continue;
+            }
             if (msg.getRole() == ChatMessage.Role.SYSTEM) {
                 if (systemBuf.length() > 0) systemBuf.append("\n\n");
                 systemBuf.append(msg.getContent());
                 continue;
             }
             if (msg.getRole() == ChatMessage.Role.USER) {
+                if (msg.getContent().trim().isEmpty()) continue;
                 JsonObject u = new JsonObject();
                 u.addProperty("role", "user");
                 u.addProperty("content", msg.getContent());
@@ -573,6 +577,9 @@ public final class AnthropicClaudeAdapter implements ProviderAdapter {
                 continue;
             }
             if (msg.getRole() == ChatMessage.Role.ASSISTANT) {
+                if (msg.getContent().isEmpty() && msg.getToolCalls().isEmpty()) {
+                    continue;
+                }
                 JsonObject a = new JsonObject();
                 a.addProperty("role", "assistant");
                 if (msg.getToolCalls().isEmpty()) {

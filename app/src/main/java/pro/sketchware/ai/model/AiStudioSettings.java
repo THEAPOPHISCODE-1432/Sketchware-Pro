@@ -7,7 +7,7 @@ public final class AiStudioSettings {
 
     public static final String THEME_LIGHT_WHITE = "LIGHT_WHITE";
     public static final String THEME_DARK_NEON = "DARK_NEON";
-    public static final String DEFAULT_BRIDGE_URL = "http://127.0.0.1:1234";
+    public static final String DEFAULT_BRIDGE_URL = "http://127.0.0.1:1238";
 
     public static final String DEFAULT_SYSTEM_PROMPT =
             "You are an expert Android engineer integrated into Sketchware Pro. "

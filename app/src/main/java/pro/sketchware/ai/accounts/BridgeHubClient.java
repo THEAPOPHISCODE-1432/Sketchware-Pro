@@ -32,9 +32,26 @@ import pro.sketchware.ai.security.LogRedactor;
 public final class BridgeHubClient {
 
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
+    public static final String[] COMMON_BRIDGE_URLS = {
+            "http://127.0.0.1:1238",
+            "http://127.0.0.1:1236",
+            "http://127.0.0.1:1240",
+            "http://127.0.0.1:1239",
+            "http://127.0.0.1:1234"
+    };
+
+    private static final class BridgeHttpException extends IOException {
+        final int httpCode;
+
+        BridgeHttpException(int httpCode, String message) {
+            super(message);
+            this.httpCode = httpCode;
+        }
+    }
 
     public static final class BridgeStatus {
         public final boolean reachable;
+        public final boolean authRequired;
         public final String version;
         public final boolean hubActive;
         public final String hubStatus;
@@ -43,12 +60,28 @@ public final class BridgeHubClient {
 
         public BridgeStatus(boolean reachable, String version, boolean hubActive,
                             String hubStatus, String hubPort, String error) {
+            this(reachable, false, version, hubActive, hubStatus, hubPort, error);
+        }
+
+        public BridgeStatus(boolean reachable, boolean authRequired, String version, boolean hubActive,
+                            String hubStatus, String hubPort, String error) {
             this.reachable = reachable;
+            this.authRequired = authRequired;
             this.version = version != null ? version : "";
             this.hubActive = hubActive;
             this.hubStatus = hubStatus != null ? hubStatus : "";
             this.hubPort = hubPort != null ? hubPort : "";
             this.error = error != null ? error : "";
+        }
+    }
+
+    public static final class AutoScanResult {
+        public final String baseUrl;
+        public final BridgeStatus status;
+
+        public AutoScanResult(String baseUrl, BridgeStatus status) {
+            this.baseUrl = baseUrl;
+            this.status = status;
         }
     }
 
@@ -163,6 +196,84 @@ public final class BridgeHubClient {
         this.httpClient = httpClient;
     }
 
+    /**
+     * Constructs AntiGem Bridge's 20-byte framed CSRF header name ({@code x-ag<12char>_9qx})
+     * matching {@code agy_ide_bridge/pkg/security/security.go#BuildFramedHeader}.
+     */
+    @NonNull
+    public static String buildFramedHeaderName(@NonNull String rawToken) {
+        String token = rawToken.trim();
+        String lower = token.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("x-ag") && lower.endsWith("_9qx") && token.length() == 20) {
+            return token;
+        }
+        String framed;
+        if (token.length() > 12) {
+            framed = token.substring(0, 12);
+        } else if (token.length() < 12) {
+            framed = String.format(java.util.Locale.US, "%-12s", token);
+        } else {
+            framed = token;
+        }
+        return "x-ag" + framed + "_9qx";
+    }
+
+    public static void applyBridgeAuthHeaders(@NonNull Request.Builder rb, @Nullable String token) {
+        if (token == null || token.trim().isEmpty()) {
+            return;
+        }
+        String trimmed = token.trim();
+        rb.header(buildFramedHeaderName(trimmed), "true");
+        if (!trimmed.toLowerCase(java.util.Locale.ROOT).startsWith("x-ag") && trimmed.length() > 12) {
+            rb.header("Authorization", "Bearer " + trimmed);
+        }
+    }
+
+    @NonNull
+    public AutoScanResult probeBridgeAutoScan(@Nullable String configuredUrl, @Nullable String token) {
+        List<String> candidates = new ArrayList<>();
+        if (configuredUrl != null && !configuredUrl.trim().isEmpty()) {
+            candidates.add(configuredUrl.trim());
+        }
+        for (String common : COMMON_BRIDGE_URLS) {
+            boolean seen = false;
+            for (String existing : candidates) {
+                if (existing.equalsIgnoreCase(common)) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) candidates.add(common);
+        }
+        OkHttpClient quickClient = httpClient.newBuilder()
+                .connectTimeout(1500, TimeUnit.MILLISECONDS)
+                .readTimeout(2500, TimeUnit.MILLISECONDS)
+                .build();
+        BridgeHubClient quickProbe = new BridgeHubClient(quickClient);
+        AutoScanResult firstAuthRequired = null;
+        BridgeStatus firstErr = null;
+        for (String url : candidates) {
+            String lower = url.toLowerCase(java.util.Locale.ROOT);
+            boolean allowLocal = lower.startsWith("http://127.0.0.1") || lower.startsWith("http://localhost");
+            BridgeStatus st = quickProbe.probeBridge(url, token, allowLocal);
+            if (st.reachable && !st.authRequired) {
+                return new AutoScanResult(url, st);
+            }
+            if (st.reachable && firstAuthRequired == null) {
+                firstAuthRequired = new AutoScanResult(url, st);
+            }
+            if (firstErr == null) {
+                firstErr = st;
+            }
+        }
+        if (firstAuthRequired != null) {
+            return firstAuthRequired;
+        }
+        String fallbackUrl = !candidates.isEmpty() ? candidates.get(0) : COMMON_BRIDGE_URLS[0];
+        return new AutoScanResult(fallbackUrl,
+                firstErr != null ? firstErr : new BridgeStatus(false, "", false, "unreachable", "", "No bridge found"));
+    }
+
     @NonNull
     public BridgeStatus probeBridge(@NonNull String baseUrl,
                                     @Nullable String token,
@@ -170,7 +281,7 @@ public final class BridgeHubClient {
         try {
             JsonObject status = getJson(baseUrl, "api/status", token, allowLocalCleartext);
             if (status == null) {
-                JsonObject health = getJson(baseUrl, "api/health", token, allowLocalCleartext);
+                JsonObject health = getJson(baseUrl, "api/health", null, allowLocalCleartext);
                 if (health == null) {
                     return new BridgeStatus(false, "", false, "offline", "", "Bridge did not return JSON");
                 }
@@ -187,7 +298,28 @@ public final class BridgeHubClient {
                 hubPort = str(hub, "port");
             }
             return new BridgeStatus(true, ver, hubActive, hubState, hubPort, "");
+        } catch (BridgeHttpException authEx) {
+            if (authEx.httpCode == 401 || authEx.httpCode == 403 || authEx.httpCode == 429) {
+                try {
+                    JsonObject health = getJson(baseUrl, "api/health", null, allowLocalCleartext);
+                    String ver = health != null ? str(health, "version") : "";
+                    return new BridgeStatus(true, true, ver, false, "auth_required", "",
+                            "Bridge reachable (HTTP " + authEx.httpCode
+                                    + ") — enter the 12-char AntiGem Bridge CSRF token in Bridge Settings.");
+                } catch (IOException | IllegalArgumentException ignored) {
+                    return new BridgeStatus(true, true, "", false, "auth_required", "", authEx.getMessage());
+                }
+            }
+            return new BridgeStatus(false, "", false, "error", "",
+                    LogRedactor.redact(authEx.getMessage(), token != null ? List.of(token) : List.of()));
         } catch (IOException | IllegalArgumentException e) {
+            try {
+                JsonObject health = getJson(baseUrl, "api/health", null, allowLocalCleartext);
+                if (health != null) {
+                    return new BridgeStatus(true, str(health, "version"), false, "ok", "", "");
+                }
+            } catch (IOException | IllegalArgumentException ignored) {
+            }
             return new BridgeStatus(false, "", false, "unreachable", "",
                     LogRedactor.redact(e.getMessage(), token != null ? List.of(token) : List.of()));
         }
@@ -488,16 +620,19 @@ public final class BridgeHubClient {
     private JsonObject getJson(String baseUrl, String path, @Nullable String token, boolean allowLocal) throws IOException {
         String url = EndpointValidator.resolveEndpointUrl(baseUrl, path, allowLocal);
         Request.Builder rb = new Request.Builder().url(url).header("Accept", "application/json").get();
-        if (token != null && !token.trim().isEmpty()) {
-            rb.header("Authorization", "Bearer " + token.trim());
-        }
+        applyBridgeAuthHeaders(rb, token);
         try (Response resp = httpClient.newCall(rb.build()).execute()) {
             ResponseBody body = resp.body();
             String raw = body != null ? body.string() : "";
-            if (!resp.isSuccessful() && raw.isEmpty()) {
-                throw new IOException("HTTP " + resp.code());
+            JsonObject parsed = parseObject(raw);
+            if (!resp.isSuccessful()) {
+                String msg = parsed != null && !str(parsed, "message").isEmpty()
+                        ? str(parsed, "message")
+                        : (parsed != null && !str(parsed, "error").isEmpty()
+                                ? str(parsed, "error") : ("HTTP " + resp.code()));
+                throw new BridgeHttpException(resp.code(), msg);
             }
-            return parseObject(raw);
+            return parsed;
         }
     }
 
@@ -509,16 +644,19 @@ public final class BridgeHubClient {
                 .url(url)
                 .header("Accept", "application/json")
                 .post(RequestBody.create(payload.toString(), JSON));
-        if (token != null && !token.trim().isEmpty()) {
-            rb.header("Authorization", "Bearer " + token.trim());
-        }
+        applyBridgeAuthHeaders(rb, token);
         try (Response resp = httpClient.newCall(rb.build()).execute()) {
             ResponseBody body = resp.body();
             String raw = body != null ? body.string() : "";
-            if (!resp.isSuccessful() && raw.isEmpty()) {
-                throw new IOException("HTTP " + resp.code());
+            JsonObject parsed = parseObject(raw);
+            if (!resp.isSuccessful()) {
+                String msg = parsed != null && !str(parsed, "message").isEmpty()
+                        ? str(parsed, "message")
+                        : (parsed != null && !str(parsed, "error").isEmpty()
+                                ? str(parsed, "error") : ("HTTP " + resp.code()));
+                throw new BridgeHttpException(resp.code(), msg);
             }
-            return parseObject(raw);
+            return parsed;
         }
     }
 

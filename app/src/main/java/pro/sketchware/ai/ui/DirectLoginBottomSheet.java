@@ -29,6 +29,7 @@ import pro.sketchware.ai.accounts.BridgeHubClient;
 import pro.sketchware.ai.auth.AuthenticationManager;
 import pro.sketchware.ai.auth.OAuthCallbackDispatcher;
 import pro.sketchware.ai.auth.OAuthManager;
+import pro.sketchware.ai.auth.OAuthPkceUtil;
 import pro.sketchware.ai.model.AccountSession;
 import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSettings;
@@ -180,13 +181,19 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
         binding.btnDlBridgeSignin.setOnClickListener(v -> triggerBridgeSignIn());
         binding.btnDlBridgeCheck.setOnClickListener(v -> checkBridgeSignedInAccount());
         binding.btnDlBridgeForward.setOnClickListener(v -> promptBridgeCallbackForward());
+        binding.dlBridgeCard.setOnClickListener(v -> probeBridgeAvailability());
         binding.btnDlOauthLaunch.setOnClickListener(v -> launchBrowserOAuth());
         binding.btnDlPasteCallback.setOnClickListener(v -> promptPkcePasteCallback());
+        binding.btnDlGetKey.setOnClickListener(v -> openProviderKeyConsole());
         binding.btnDlVerifyConnect.setOnClickListener(v -> verifyAndConnectDirectKey());
         binding.btnDlAdvanced.setOnClickListener(v -> {
-            dismiss();
-            ProviderEditorBottomSheet.newInstance(null, family)
-                    .show(getParentFragmentManager(), "provider_editor");
+            if (!isAdded()) return;
+            androidx.fragment.app.FragmentManager fm = getParentFragmentManager();
+            dismissAllowingStateLoss();
+            if (!fm.isStateSaved()) {
+                ProviderEditorBottomSheet.newInstance(null, family)
+                        .show(fm, "provider_editor");
+            }
         });
     }
 
@@ -234,19 +241,33 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
     private void probeBridgeAvailability() {
         if (binding == null || binding.dlBridgeCard.getVisibility() != View.VISIBLE) return;
         String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
-        binding.dlBridgeStatus.setText("Checking AntiGem Bridge at " + bridgeUrl + "…");
+        binding.dlBridgeStatus.setText("Checking optional AntiGem Bridge (" + bridgeUrl + ")…");
         executor.execute(() -> {
-            BridgeHubClient.BridgeStatus st = bridgeClient.probeBridge(bridgeUrl, findBridgeSecret(), isLoopback(bridgeUrl));
-            if (!isAdded() || binding == null) return;
-            requireActivity().runOnUiThread(() -> {
-                if (!isAdded() || binding == null) return;
-                if (st.reachable) {
+            BridgeHubClient.AutoScanResult scan = bridgeClient.probeBridgeAutoScan(bridgeUrl, findBridgeSecret());
+            BridgeHubClient.BridgeStatus st = scan.status;
+            if (st.reachable && !scan.baseUrl.equalsIgnoreCase(bridgeUrl)) {
+                providerManager.getRepository().saveSettings(
+                        providerManager.getRepository().getSettings().toBuilder()
+                                .bridgeBaseUrl(scan.baseUrl)
+                                .build());
+            }
+            safeRunUi(() -> {
+                if (st.reachable && st.authRequired) {
+                    binding.btnDlBridgeSignin.setVisibility(View.VISIBLE);
+                    binding.dlBridgeSecondaryRow.setVisibility(View.VISIBLE);
+                    binding.dlBridgeStatus.setText("Bridge detected at " + scan.baseUrl
+                            + " — paste Bridge Token in Accounts -> Token / URL first.");
+                } else if (st.reachable) {
+                    binding.btnDlBridgeSignin.setVisibility(View.VISIBLE);
+                    binding.dlBridgeSecondaryRow.setVisibility(View.VISIBLE);
                     String ver = st.version.isEmpty() ? "" : (" v" + st.version);
                     binding.dlBridgeStatus.setText("AntiGem Bridge Online" + ver
+                            + " (" + scan.baseUrl + ")"
                             + (st.hubActive ? " • AGY Hub Ready" : ""));
                 } else {
-                    binding.dlBridgeStatus.setText("Bridge Offline (" + bridgeUrl
-                            + ") — start AntiGem Bridge for CLI sign-in or use Direct API Key below.");
+                    binding.btnDlBridgeSignin.setVisibility(View.GONE);
+                    binding.dlBridgeSecondaryRow.setVisibility(View.GONE);
+                    binding.dlBridgeStatus.setText("Optional Bridge Offline — sign in directly above (tap to re-scan)");
                 }
             });
         });
@@ -261,9 +282,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
             SketchwareUtil.toast("Starting Antigravity Google sign-in via Bridge…");
             executor.execute(() -> {
                 BridgeHubClient.ActionResult res = bridgeClient.startAntigravityLogin(bridgeUrl, secret, allowLocal);
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                safeRunUi(() -> {
                     if (res.success && !res.url.isEmpty()) {
                         openExternalBrowser(res.url);
                         SketchwareUtil.toast("Approve Google login in browser, then tap Check Signed-In Account.");
@@ -286,9 +305,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                         executor.execute(() -> {
                             BridgeHubClient.ClaudeLoginState st =
                                     bridgeClient.startClaudeLogin(bridgeUrl, secret, method, allowLocal);
-                            if (!isAdded()) return;
-                            requireActivity().runOnUiThread(() -> {
-                                if (!isAdded()) return;
+                            safeRunUi(() -> {
                                 if (!st.success) {
                                     SketchwareUtil.toastError(st.error.isEmpty() ? "Claude Bridge login failed" : st.error);
                                     return;
@@ -312,9 +329,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                 : ("deepseek".equalsIgnoreCase(presetHint) ? "dsh" : "opencode");
         executor.execute(() -> {
             BridgeHubClient.AgentBridgeStatus st = bridgeClient.fetchAgentStatus(bridgeUrl, secret, slug, allowLocal);
-            if (!isAdded()) return;
-            requireActivity().runOnUiThread(() -> {
-                if (!isAdded()) return;
+            safeRunUi(() -> {
                 if (!st.reachable) {
                     SketchwareUtil.toastError("Bridge offline at " + bridgeUrl);
                 } else if (!st.installed) {
@@ -339,9 +354,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                 BridgeHubClient.QuotaSnapshot quota = agy.signedIn
                         ? bridgeClient.fetchQuotas(bridgeUrl, secret, allowLocal)
                         : new BridgeHubClient.QuotaSnapshot(false, "", "");
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                safeRunUi(() -> {
                     if (!agy.success) {
                         SketchwareUtil.toastError(agy.error);
                         return;
@@ -360,9 +373,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
             String id = activeClaudeLoginId;
             executor.execute(() -> {
                 BridgeHubClient.ClaudeLoginState st = bridgeClient.pollClaudeLogin(bridgeUrl, secret, id, allowLocal);
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                safeRunUi(() -> {
                     if ("success".equalsIgnoreCase(st.state)) {
                         saveBridgeConnectedProvider("Claude Code (Bridge)", "Claude Bridge",
                                 "CLI OAuth", "", "Claude Subscription");
@@ -391,8 +402,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                         BridgeHubClient.ActionResult res = "opencode".equalsIgnoreCase(presetHint)
                                 ? bridgeClient.forwardOpenCodeCallback(bridgeUrl, secret, url, isLoopback(bridgeUrl))
                                 : bridgeClient.forwardAntigravityCallback(bridgeUrl, secret, url, isLoopback(bridgeUrl));
-                        if (!isAdded()) return;
-                        requireActivity().runOnUiThread(() -> {
+                        safeRunUi(() -> {
                             if (res.success) {
                                 SketchwareUtil.toast("Callback forwarded! Checking account...");
                                 checkBridgeSignedInAccount();
@@ -419,8 +429,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                     executor.execute(() -> {
                         BridgeHubClient.ClaudeLoginState res = bridgeClient.submitClaudeLoginCode(
                                 bridgeUrl, findBridgeSecret(), loginId, code, isLoopback(bridgeUrl));
-                        if (!isAdded()) return;
-                        requireActivity().runOnUiThread(() -> {
+                        safeRunUi(() -> {
                             if (res.success) {
                                 SketchwareUtil.toast("Code accepted! Verifying account...");
                                 checkBridgeSignedInAccount();
@@ -437,7 +446,11 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
         String clientId = textOf(binding.dlInputClientId);
         if (family == ProviderType.GITHUB_COPILOT) {
             if (clientId.isEmpty()) {
-                binding.dlClientIdLayout.setError("GitHub OAuth App Client ID required");
+                promptOAuthSetupHelper("GitHub OAuth App Client ID Required",
+                        "Create a free GitHub OAuth App (enable Device Flow) or paste a Personal Access Token above.\n\nRedirect URI: pro.sketchware://oauth/callback",
+                        "Open GitHub OAuth Apps",
+                        "https://github.com/settings/developers",
+                        binding.dlClientIdLayout);
                 return;
             }
             binding.dlClientIdLayout.setError(null);
@@ -454,9 +467,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
             executor.execute(() -> {
                 OAuthManager.DeviceCodeResult code = providerManager.getOAuthManager().requestGitHubDeviceCode(
                         OAuthManager.GITHUB_DEVICE_CODE_URL, clientId, OAuthManager.GITHUB_DEFAULT_SCOPES, false);
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                safeRunUi(() -> {
                     if (!code.isSuccess()) {
                         SketchwareUtil.toastError(code.getErrorMessage());
                         return;
@@ -479,8 +490,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                                             providerManager.getAuthenticationManager().completeGitHubDeviceFlow(
                                                     draft, code, OAuthManager.GITHUB_ACCESS_TOKEN_URL,
                                                     OAuthManager.GITHUB_USER_URL, () -> !isAdded());
-                                    if (!isAdded()) return;
-                                    requireActivity().runOnUiThread(() -> {
+                                    safeRunUi(() -> {
                                         if (out.isSuccess()) {
                                             notifySavedAndClose(out.getMessage());
                                         } else {
@@ -496,7 +506,21 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
         }
 
         if (clientId.isEmpty()) {
-            binding.dlClientIdLayout.setError("Enter your OAuth Client ID once (or use Bridge / Direct Key)");
+            String title = family == ProviderType.GITLAB
+                    ? "GitLab OAuth Client ID Required"
+                    : "Google OAuth 2.0 Client ID Required";
+            String consoleUrl = family == ProviderType.GITLAB
+                    ? "https://gitlab.com/-/user_settings/applications"
+                    : "https://console.cloud.google.com/apis/credentials";
+            String consoleLabel = family == ProviderType.GITLAB
+                    ? "Open GitLab Applications"
+                    : "Open Google Cloud Console";
+            promptOAuthSetupHelper(title,
+                    "Paste your own OAuth 2.0 Client ID once (saved automatically), or use an API Key above.\n\nAuthorized Redirect URI:\n"
+                            + OAuthPkceUtil.DEFAULT_REDIRECT_URI,
+                    consoleLabel,
+                    consoleUrl,
+                    binding.dlClientIdLayout);
             return;
         }
         binding.dlClientIdLayout.setError(null);
@@ -554,8 +578,7 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                         AuthenticationManager.AuthFlowOutcome out =
                                 providerManager.getAuthenticationManager().completePkceCallback(
                                         tx.draftConfig, url, tx.state, tx.codeVerifier, null);
-                        if (!isAdded()) return;
-                        requireActivity().runOnUiThread(() -> {
+                        safeRunUi(() -> {
                             if (out.isSuccess()) {
                                 notifySavedAndClose(out.getMessage());
                             } else {
@@ -571,35 +594,12 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
         String key = textOf(binding.dlInputKey);
         String model = textOf(binding.dlInputModel);
 
-        AiProviderConfig.Builder b;
-        if (selectedCatalogPreset != null) {
-            b = new AiProviderConfig.Builder()
-                    .name(selectedCatalogPreset.providerName)
-                    .providerType(selectedCatalogPreset.providerType)
-                    .baseUrl(selectedCatalogPreset.baseUrl)
-                    .chatCompletionsPath(selectedCatalogPreset.chatPath)
-                    .modelsPath(selectedCatalogPreset.modelsPath)
-                    .authType(selectedCatalogPreset.authType)
-                    .authHeaderName(selectedCatalogPreset.authType.getDefaultHeaderName())
-                    .authMethod(selectedCatalogPreset.authMethod)
-                    .allowLocalCleartext(selectedCatalogPreset.allowLocalCleartext)
-                    .reasoningEffort(selectedCatalogPreset.defaultEffort);
-        } else {
-            b = providerManager.getRegistry().getAdapter(family).getMetadata()
-                    .createDefaultConfig(family.getDisplayName())
-                    .toBuilder()
-                    .authMethod(family == ProviderType.GOOGLE_GEMINI || family == ProviderType.ANTHROPIC_CLAUDE
-                            || family == ProviderType.GOOGLE_ANTIGRAVITY
-                            ? ProviderAuthMethod.API_KEY
-                            : (family == ProviderType.GITHUB_COPILOT || family == ProviderType.GITLAB
-                                    ? ProviderAuthMethod.BEARER_TOKEN : ProviderAuthMethod.API_KEY));
-        }
-
+        AiProviderConfig.Builder b = buildDraftBuilderFromSelection();
         if (!model.isEmpty()) b.modelId(model);
         AiProviderConfig draft = b.build();
 
         if (draft.getAuthType().requiresSecret() && key.isEmpty()) {
-            binding.dlKeyLayout.setError("Enter API key or token");
+            binding.dlKeyLayout.setError("Enter API key or tap Get Key");
             return;
         }
         binding.dlKeyLayout.setError(null);
@@ -610,17 +610,16 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
             ProviderConnectionTester.ConnectionResult probe =
                     providerManager.getRegistry().getAdapter(draft).testConnection(
                             draft, key, Collections.emptyMap(), new okhttp3.OkHttpClient());
-            if (!isAdded() || binding == null) return;
-            requireActivity().runOnUiThread(() -> {
-                if (!isAdded() || binding == null) return;
+            safeRunUi(() -> {
                 binding.btnDlVerifyConnect.setEnabled(true);
                 binding.btnDlVerifyConnect.setText(R.string.ai_direct_login_connect_btn);
                 if (!probe.isSuccess()) {
                     SketchwareUtil.toastError("Verification failed: " + probe.getMessage());
                     return;
                 }
+                AiProviderConfig effectiveDraft = maybeSelectVerifiedModel(draft, probe.getDiscoveredModels());
                 AiProviderConfig saved = providerManager.getAuthenticationManager()
-                        .connectApiKeyAccount(draft, key, false, null, "");
+                        .connectApiKeyAccount(effectiveDraft, key, false, null, "");
                 providerManager.setActiveProvider(saved.getId());
                 if (!probe.getDiscoveredModels().isEmpty()) {
                     List<ProviderModelInfo> infos = new ArrayList<>();
@@ -630,14 +629,133 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                     }
                     providerManager.getModelRegistry().cacheDiscoveredModels(saved.getId(), infos);
                 }
-                notifySavedAndClose("Connected " + saved.getName() + " (" + probe.getLatencyMs() + " ms)");
+                notifySavedAndClose("Connected " + saved.getName()
+                        + " (" + saved.getModelId() + ", " + probe.getLatencyMs() + " ms)");
             });
+        });
+    }
+
+    private AiProviderConfig.Builder buildDraftBuilderFromSelection() {
+        if (selectedCatalogPreset != null) {
+            return new AiProviderConfig.Builder()
+                    .name(selectedCatalogPreset.providerName)
+                    .providerType(selectedCatalogPreset.providerType)
+                    .preset(selectedCatalogPreset.presetMode)
+                    .baseUrl(selectedCatalogPreset.baseUrl)
+                    .chatCompletionsPath(selectedCatalogPreset.chatPath)
+                    .modelsPath(selectedCatalogPreset.modelsPath)
+                    .authType(selectedCatalogPreset.authType)
+                    .authHeaderName(selectedCatalogPreset.authType.getDefaultHeaderName())
+                    .authMethod(selectedCatalogPreset.authMethod)
+                    .allowLocalCleartext(selectedCatalogPreset.allowLocalCleartext)
+                    .reasoningEffort(selectedCatalogPreset.defaultEffort);
+        }
+        return providerManager.getRegistry().getAdapter(family).getMetadata()
+                .createDefaultConfig(family.getDisplayName())
+                .toBuilder()
+                .authMethod(family == ProviderType.GOOGLE_GEMINI
+                        || family == ProviderType.ANTHROPIC_CLAUDE
+                        || family == ProviderType.GOOGLE_ANTIGRAVITY
+                        ? ProviderAuthMethod.API_KEY
+                        : (family == ProviderType.GITHUB_COPILOT || family == ProviderType.GITLAB
+                                ? ProviderAuthMethod.BEARER_TOKEN : ProviderAuthMethod.API_KEY));
+    }
+
+    private static AiProviderConfig maybeSelectVerifiedModel(@NonNull AiProviderConfig draft,
+                                                             @NonNull List<String> discovered) {
+        if (discovered.isEmpty()) return draft;
+        String current = draft.getModelId();
+        for (String d : discovered) {
+            if (d.equalsIgnoreCase(current)) return draft;
+        }
+        String[] preferred = {
+                "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash",
+                "claude-sonnet-4-20250514", "gpt-4o-mini", "gpt-4o", "deepseek-chat"
+        };
+        for (String p : preferred) {
+            for (String d : discovered) {
+                if (d.equalsIgnoreCase(p)) {
+                    return draft.toBuilder().modelId(d).build();
+                }
+            }
+        }
+        for (String d : discovered) {
+            String low = d.toLowerCase(Locale.ROOT);
+            if (!low.contains("embedding") && !low.contains("tts") && !low.contains("whisper") && !low.contains("dall")) {
+                return draft.toBuilder().modelId(d).build();
+            }
+        }
+        return draft.toBuilder().modelId(discovered.get(0)).build();
+    }
+
+    private void openProviderKeyConsole() {
+        String targetUrl;
+        if (family == ProviderType.GOOGLE_ANTIGRAVITY || family == ProviderType.GOOGLE_GEMINI) {
+            targetUrl = "https://aistudio.google.com/apikey";
+        } else if (family == ProviderType.ANTHROPIC_CLAUDE) {
+            targetUrl = "https://console.anthropic.com/settings/keys";
+        } else if (family == ProviderType.OPENAI) {
+            targetUrl = "https://platform.openai.com/api-keys";
+        } else if (family == ProviderType.GITHUB_COPILOT) {
+            targetUrl = "https://github.com/settings/tokens";
+        } else if (family == ProviderType.GITLAB) {
+            targetUrl = "https://gitlab.com/-/user_settings/personal_access_tokens";
+        } else if (selectedCatalogPreset != null) {
+            String nameLow = selectedCatalogPreset.providerName.toLowerCase(Locale.ROOT);
+            if (nameLow.contains("deepseek")) targetUrl = "https://platform.deepseek.com/api_keys";
+            else if (nameLow.contains("groq")) targetUrl = "https://console.groq.com/keys";
+            else if (nameLow.contains("mistral")) targetUrl = "https://console.mistral.ai/api-keys";
+            else if (nameLow.contains("grok") || nameLow.contains("xai")) targetUrl = "https://console.x.ai";
+            else if (nameLow.contains("ollama")) targetUrl = "https://ollama.com/download";
+            else if (nameLow.contains("hugging")) targetUrl = "https://huggingface.co/settings/tokens";
+            else targetUrl = "https://openrouter.ai/keys";
+        } else if ("deepseek".equalsIgnoreCase(presetHint)) {
+            targetUrl = "https://platform.deepseek.com/api_keys";
+        } else {
+            targetUrl = "https://openrouter.ai/keys";
+        }
+        openExternalBrowser(targetUrl);
+    }
+
+    private void promptOAuthSetupHelper(@NonNull String title,
+                                        @NonNull String message,
+                                        @NonNull String openBrowserLabel,
+                                        @NonNull String consoleUrl,
+                                        @NonNull com.google.android.material.textfield.TextInputLayout targetField) {
+        if (!isAdded()) return;
+        targetField.setError("Paste Client ID or tap button below");
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(title)
+                .setMessage(message)
+                .setNegativeButton("Use API Key", (d, w) -> {
+                    if (binding != null) binding.dlInputKey.requestFocus();
+                })
+                .setNeutralButton("Copy URI", (d, w) -> {
+                    ClipboardManager cm = (ClipboardManager)
+                            requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("OAuth Redirect URI",
+                                OAuthPkceUtil.DEFAULT_REDIRECT_URI));
+                        SketchwareUtil.toast("Copied " + OAuthPkceUtil.DEFAULT_REDIRECT_URI);
+                    }
+                })
+                .setPositiveButton(openBrowserLabel, (d, w) -> openExternalBrowser(consoleUrl))
+                .show();
+    }
+
+    private void safeRunUi(@NonNull Runnable action) {
+        android.app.Activity act = getActivity();
+        if (act == null || act.isFinishing() || act.isDestroyed()) return;
+        act.runOnUiThread(() -> {
+            if (!isAdded() || binding == null) return;
+            action.run();
         });
     }
 
     private void saveAntigravityBridgeAccount(BridgeHubClient.AntigravityAccountsState agy,
                                               BridgeHubClient.QuotaSnapshot quota) {
         String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
+        AiProviderConfig previousActive = providerManager.getRepository().getActiveProvider();
         AiProviderConfig cfg = providerManager.getRegistry().getAdapter(ProviderType.ANTIGEM_BRIDGE).getMetadata()
                 .createDefaultConfig("Antigravity (Bridge)")
                 .toBuilder()
@@ -659,13 +777,16 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                 .lastVerifiedAtMs(System.currentTimeMillis())
                 .build();
         providerManager.getAuthenticationManager().saveSession(session);
-        providerManager.setActiveProvider(saved.getId());
+        if (previousActive == null || previousActive.getProviderType() == ProviderType.ANTIGEM_BRIDGE) {
+            providerManager.setActiveProvider(saved.getId());
+        }
         notifySavedAndClose("Signed in to Antigravity: " + agy.activeEmail);
     }
 
     private void saveBridgeConnectedProvider(String name, String label, String version,
                                              String email, String plan) {
         String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
+        AiProviderConfig previousActive = providerManager.getRepository().getActiveProvider();
         AiProviderConfig cfg = providerManager.getRegistry().getAdapter(ProviderType.ANTIGEM_BRIDGE).getMetadata()
                 .createDefaultConfig(name)
                 .toBuilder()
@@ -686,17 +807,22 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
                 .lastVerifiedAtMs(System.currentTimeMillis())
                 .build();
         providerManager.getAuthenticationManager().saveSession(session);
-        providerManager.setActiveProvider(saved.getId());
+        if (previousActive == null || previousActive.getProviderType() == ProviderType.ANTIGEM_BRIDGE) {
+            providerManager.setActiveProvider(saved.getId());
+        }
         notifySavedAndClose("Connected " + name);
     }
 
     private void notifySavedAndClose(String msg) {
         SketchwareUtil.toast(msg);
-        getParentFragmentManager().setFragmentResult(RESULT_KEY, new Bundle());
-        dismiss();
+        if (isAdded()) {
+            getParentFragmentManager().setFragmentResult(RESULT_KEY, new Bundle());
+            dismissAllowingStateLoss();
+        }
     }
 
     private void openExternalBrowser(String url) {
+        if (!isAdded()) return;
         if (!OAuthManager.launchCustomTabOrBrowser(requireContext(), url)) {
             SketchwareUtil.toastError(getString(R.string.ai_accounts_pkce_launch_failed));
         }
@@ -704,6 +830,10 @@ public class DirectLoginBottomSheet extends BottomSheetDialogFragment {
 
     @Nullable
     private String findBridgeSecret() {
+        String hostToken = providerManager.getCredentialStore().getBridgeToken();
+        if (hostToken != null && !hostToken.trim().isEmpty()) {
+            return hostToken.trim();
+        }
         for (AiProviderConfig p : providerManager.getRepository().listProviders()) {
             if (p.getProviderType() == ProviderType.ANTIGEM_BRIDGE) {
                 return providerManager.getCredentialStore().getApiKey(p.getId());

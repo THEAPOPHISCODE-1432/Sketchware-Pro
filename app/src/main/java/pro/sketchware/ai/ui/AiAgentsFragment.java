@@ -72,6 +72,14 @@ public class AiAgentsFragment extends Fragment {
         binding.agentsRecycler.setAdapter(adapter);
 
         binding.btnAgentsRefresh.setOnClickListener(v -> refreshAll(true));
+        getChildFragmentManager().setFragmentResultListener(
+                DirectLoginBottomSheet.RESULT_KEY,
+                getViewLifecycleOwner(),
+                (k, b) -> refreshAll(false));
+        getChildFragmentManager().setFragmentResultListener(
+                ProviderEditorBottomSheet.RESULT_KEY,
+                getViewLifecycleOwner(),
+                (k, b) -> refreshAll(false));
         refreshAll(true);
     }
 
@@ -96,23 +104,57 @@ public class AiAgentsFragment extends Fragment {
 
         if (probeNetwork) {
             executor.execute(() -> {
-                BridgeHubClient.BridgeStatus bs = runtimeManager.getBridgeClient().probeBridge(
-                        bridgeUrl, null,
-                        bridgeUrl.toLowerCase(java.util.Locale.ROOT).startsWith("http://127.0.0.1")
-                                || bridgeUrl.toLowerCase(java.util.Locale.ROOT).startsWith("http://localhost"));
+                String token = resolveBridgeToken();
+                BridgeHubClient.AutoScanResult scan =
+                        runtimeManager.getBridgeClient().probeBridgeAutoScan(bridgeUrl, token);
+                if (scan.status.reachable && !scan.baseUrl.equalsIgnoreCase(bridgeUrl)) {
+                    providerManager.getRepository().saveSettings(
+                            providerManager.getRepository().getSettings().toBuilder()
+                                    .bridgeBaseUrl(scan.baseUrl)
+                                    .build());
+                }
+                BridgeHubClient.BridgeStatus bs = scan.status;
                 for (AgentConfigState cfg : configs) {
                     runtimeManager.refreshStatus(cfg.getKind(), true);
                 }
-                if (!isAdded() || binding == null) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded() || binding == null) return;
-                    binding.agentsBridgeBanner.setText(bs.reachable
-                            ? "AntiGem Bridge Online" + (bs.version.isEmpty() ? "" : " v" + bs.version) + " at " + bridgeUrl
-                            : "AntiGem Bridge Offline (" + bridgeUrl + ") — Android In-App APIs remain available");
+                safeRunUi(() -> {
+                    String statusMsg;
+                    if (bs.reachable && bs.authRequired) {
+                        statusMsg = "AntiGem Bridge reachable at " + scan.baseUrl
+                                + " (paste Bridge Token in Accounts -> Token / URL)";
+                    } else if (bs.reachable) {
+                        statusMsg = "AntiGem Bridge Online"
+                                + (bs.version.isEmpty() ? "" : " v" + bs.version)
+                                + " at " + scan.baseUrl;
+                    } else {
+                        statusMsg = "Bridge Offline (In-App APIs active without Bridge)";
+                    }
+                    binding.agentsBridgeBanner.setText(statusMsg);
                     adapter.notifyDataSetChanged();
                 });
             });
         }
+    }
+
+    @Nullable
+    private String resolveBridgeToken() {
+        String direct = providerManager.getCredentialStore().getBridgeToken();
+        if (direct != null && !direct.trim().isEmpty()) return direct.trim();
+        for (AiProviderConfig p : providerManager.getRepository().listProviders()) {
+            if (p.getProviderType() == ProviderType.ANTIGEM_BRIDGE) {
+                return providerManager.getCredentialStore().getApiKey(p.getId());
+            }
+        }
+        return null;
+    }
+
+    private void safeRunUi(@NonNull Runnable action) {
+        android.app.Activity act = getActivity();
+        if (act == null || act.isFinishing() || act.isDestroyed()) return;
+        act.runOnUiThread(() -> {
+            if (!isAdded() || binding == null) return;
+            action.run();
+        });
     }
 
     private void showRuntimeModePicker(@NonNull AgentConfigState cfg) {
@@ -195,9 +237,7 @@ public class AiAgentsFragment extends Fragment {
                 SketchwareUtil.toast("Starting " + kind.getDisplayName() + "...");
                 executor.execute(() -> {
                     AgentRuntimeStatus res = runtimeManager.startAgent(kind);
-                    if (!isAdded()) return;
-                    requireActivity().runOnUiThread(() -> {
-                        if (!isAdded()) return;
+                    safeRunUi(() -> {
                         SketchwareUtil.toast(res.summary);
                         adapter.notifyDataSetChanged();
                     });
@@ -206,9 +246,7 @@ public class AiAgentsFragment extends Fragment {
 
             holder.binding.btnAgentStop.setOnClickListener(v -> executor.execute(() -> {
                 AgentRuntimeStatus res = runtimeManager.stopAgent(kind);
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                safeRunUi(() -> {
                     SketchwareUtil.toast(res.summary);
                     adapter.notifyDataSetChanged();
                 });
@@ -216,9 +254,7 @@ public class AiAgentsFragment extends Fragment {
 
             holder.binding.btnAgentRestart.setOnClickListener(v -> executor.execute(() -> {
                 AgentRuntimeStatus res = runtimeManager.restartAgent(kind);
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                safeRunUi(() -> {
                     SketchwareUtil.toast(res.summary);
                     adapter.notifyDataSetChanged();
                 });
@@ -238,8 +274,10 @@ public class AiAgentsFragment extends Fragment {
                         case ON_DEVICE_AI -> "ollama";
                         default -> "";
                     };
-                    DirectLoginBottomSheet.newInstance(kind.getPrimaryProviderType(), hint)
-                            .show(getChildFragmentManager(), "direct_login_agent");
+                    if (!getChildFragmentManager().isStateSaved()) {
+                        DirectLoginBottomSheet.newInstance(kind.getPrimaryProviderType(), hint)
+                                .show(getChildFragmentManager(), "direct_login_agent");
+                    }
                 }
             });
         }

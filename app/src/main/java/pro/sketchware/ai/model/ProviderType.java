@@ -8,15 +8,15 @@ public enum ProviderType {
             "Google Antigravity",
             "Antigravity",
             "https://generativelanguage.googleapis.com",
-            "v1beta/interactions",
+            "v1beta/models/{model}:generateContent",
             "v1beta/models",
             AuthType.API_KEY_HEADER,
             "x-goog-api-key",
             ProviderAuthMethod.API_KEY,
-            "antigravity-preview-09-2026",
+            "gemini-2.5-flash",
             true,
             false,
-            "Connects via official Gemini Interactions API (/v1beta/interactions) using Gemini API Key or Google OAuth 2.0 PKCE. Private Antigravity desktop OAuth endpoints are not reverse-engineered."
+            "Connects via official Google Gemini API & Google OAuth 2.0 PKCE (plus optional AntiGem Bridge hub when running locally)."
     ),
     ANTHROPIC_CLAUDE(
             "Anthropic Claude",
@@ -91,7 +91,7 @@ public enum ProviderType {
     ANTIGEM_BRIDGE(
             "AntiGem Bridge",
             "Bridge",
-            "http://127.0.0.1:1234",
+            "http://127.0.0.1:1238",
             "api/health",
             "",
             AuthType.BEARER_TOKEN,
@@ -100,7 +100,7 @@ public enum ProviderType {
             "antigem-bridge",
             false,
             false,
-            "Optional HTTP connector for pairing Sketchware Pro with your running AntiGem agy_ide_bridge server on localhost:1234 or trusted remote HTTPS."
+            "Optional HTTP connector for pairing Sketchware Pro with your running AntiGem agy_ide_bridge server on localhost (ports 1238/1236/1240/1234) or trusted remote HTTPS."
     ),
     CUSTOM_COMPATIBLE(
             "Custom / Compatible API",

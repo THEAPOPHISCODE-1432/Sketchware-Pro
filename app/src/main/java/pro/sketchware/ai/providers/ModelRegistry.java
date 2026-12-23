@@ -26,15 +26,17 @@ public final class ModelRegistry {
         List<ProviderModelInfo> list = new ArrayList<>();
         switch (type) {
             case GOOGLE_ANTIGRAVITY:
-                list.add(new ProviderModelInfo("antigravity-preview-09-2026", "Antigravity Preview Agent",
-                        type, true, true, true, 1_000_000,
-                        "Managed coding & tool agent via Interactions API"));
-                list.add(new ProviderModelInfo("gemini-2.5-pro", "Gemini 2.5 Pro",
-                        type, true, true, true, 1_000_000,
-                        "Deep Android architecture & reasoning"));
                 list.add(new ProviderModelInfo("gemini-2.5-flash", "Gemini 2.5 Flash",
+                        type, true, true, true, 1_000_000, 65_536, true,
+                        List.of("off", "low", "medium", "high"), "curated",
+                        "Low-latency coding, UI & chat via Gemini API"));
+                list.add(new ProviderModelInfo("gemini-2.5-pro", "Gemini 2.5 Pro",
+                        type, true, true, true, 1_000_000, 65_536, true,
+                        List.of("low", "medium", "high"), "curated",
+                        "Deep Android architecture & reasoning"));
+                list.add(new ProviderModelInfo("gemini-2.0-flash", "Gemini 2.0 Flash",
                         type, true, true, true, 1_000_000,
-                        "Low-latency coding & UI edits"));
+                        "Fast multimodal layout & code assistant"));
                 break;
             case ANTHROPIC_CLAUDE:
                 list.add(new ProviderModelInfo("claude-sonnet-4-20250514", "Claude Sonnet 4",

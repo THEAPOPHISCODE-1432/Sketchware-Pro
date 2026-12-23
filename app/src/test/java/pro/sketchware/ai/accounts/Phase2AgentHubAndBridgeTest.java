@@ -3,6 +3,8 @@ package pro.sketchware.ai.accounts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.google.gson.JsonObject;
+
 import org.junit.Test;
 
 import java.util.HashMap;
@@ -24,13 +26,19 @@ import pro.sketchware.ai.model.AiProviderConfig;
 import pro.sketchware.ai.model.AiStudioSection;
 import pro.sketchware.ai.model.AiStudioSettings;
 import pro.sketchware.ai.model.AuthType;
+import pro.sketchware.ai.model.ChatMessage;
 import pro.sketchware.ai.model.ProviderAuthMethod;
 import pro.sketchware.ai.model.ProviderType;
+import pro.sketchware.ai.model.ReasoningEffort;
+import pro.sketchware.ai.network.AiChatRequest;
 import pro.sketchware.ai.providers.AIProviderManager;
 import pro.sketchware.ai.providers.AiProviderRepository;
 import pro.sketchware.ai.providers.ModelRegistry;
 import pro.sketchware.ai.providers.ProviderRegistry;
 import pro.sketchware.ai.providers.StreamingManager;
+import pro.sketchware.ai.providers.adapters.AnthropicClaudeAdapter;
+import pro.sketchware.ai.providers.adapters.GoogleGeminiAdapter;
+import pro.sketchware.ai.providers.adapters.OpenAiProviderAdapter;
 import pro.sketchware.ai.runtime.AgentRuntimeManager;
 import pro.sketchware.ai.runtime.AgentRuntimeStatus;
 import pro.sketchware.ai.runtime.RuntimeTargetMode;
@@ -152,6 +160,43 @@ public class Phase2AgentHubAndBridgeTest {
 
             RecordedRequest req1 = server.takeRequest(2, TimeUnit.SECONDS);
             assertEquals("/api/status", req1.getTarget());
+            assertEquals("true", req1.getHeaders().get(BridgeHubClient.buildFramedHeaderName("tok")));
+        }
+    }
+
+    @Test
+    public void bridgeHubClient_buildsFramedHeaders_detects401WithHealth_andAutoScans() throws Exception {
+        assertEquals("x-agabcdef123456_9qx", BridgeHubClient.buildFramedHeaderName("abcdef123456"));
+        assertEquals("x-agtok         _9qx", BridgeHubClient.buildFramedHeaderName("tok"));
+        assertEquals("x-agabcdef123456_9qx", BridgeHubClient.buildFramedHeaderName("x-agabcdef123456_9qx"));
+
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse.Builder()
+                    .code(401)
+                    .body("{\"error\":\"unauthorized\"}")
+                    .build());
+            server.enqueue(new MockResponse.Builder()
+                    .code(200)
+                    .body("{\"status\":\"ok\",\"version\":\"3.0.1\"}")
+                    .build());
+            server.enqueue(new MockResponse.Builder()
+                    .code(200)
+                    .body("{\"status\":\"ok\",\"version\":\"3.0.1\",\"hub\":{\"active\":true}}")
+                    .build());
+            server.start();
+
+            BridgeHubClient client = new BridgeHubClient(new OkHttpClient());
+            String base = server.url("").toString();
+
+            BridgeHubClient.BridgeStatus unauth = client.probeBridge(base, null, true);
+            assertTrue(unauth.reachable);
+            assertTrue(unauth.authRequired);
+            assertEquals("3.0.1", unauth.version);
+
+            BridgeHubClient.AutoScanResult scan = client.probeBridgeAutoScan(base, "abcdef123456");
+            assertTrue(scan.status.reachable);
+            assertFalse(scan.status.authRequired);
+            assertTrue(scan.status.hubActive);
         }
     }
 
@@ -210,5 +255,40 @@ public class Phase2AgentHubAndBridgeTest {
         AgentRuntimeStatus bridgeCodex = runtime.refreshStatus(AgentKind.CODEX, false);
         assertFalse(bridgeCodex.installed);
         assertFalse(registry.getAgent(AgentKind.CODEX).isEnabled());
+    }
+
+    @Test
+    public void antigravityDefaultsUseLiveGemini_andAdaptersSkipFailedErrorTurns() {
+        assertEquals("gemini-2.5-flash", ProviderType.GOOGLE_ANTIGRAVITY.getDefaultModelId());
+        assertEquals("v1beta/models/{model}:generateContent", ProviderType.GOOGLE_ANTIGRAVITY.getDefaultChatPath());
+        assertEquals("http://127.0.0.1:1238", AiStudioSettings.DEFAULT_BRIDGE_URL);
+
+        ChatMessage failedAssistant = new ChatMessage.Builder(ChatMessage.Role.ASSISTANT, "")
+                .status(ChatMessage.Status.ERROR)
+                .errorMessage("HTTP 503")
+                .build();
+        ChatMessage emptyAssistant = new ChatMessage.Builder(ChatMessage.Role.ASSISTANT, "")
+                .status(ChatMessage.Status.COMPLETE)
+                .build();
+        AiChatRequest req = new AiChatRequest.Builder()
+                .messages(List.of(
+                        ChatMessage.user("First prompt"),
+                        failedAssistant,
+                        emptyAssistant,
+                        ChatMessage.user("Second prompt")
+                ))
+                .build();
+
+        JsonObject gemPayload = GoogleGeminiAdapter.buildGenerateContentPayload(
+                req, 0.2, 1024, ReasoningEffort.DEFAULT);
+        assertEquals(2, gemPayload.getAsJsonArray("contents").size());
+
+        JsonObject claudePayload = AnthropicClaudeAdapter.buildMessagesPayload(
+                req, "claude-sonnet-4-20250514", 0.2, 1024, false, ReasoningEffort.DEFAULT);
+        assertEquals(2, claudePayload.getAsJsonArray("messages").size());
+
+        JsonObject openAiPayload = OpenAiProviderAdapter.buildChatPayload(
+                req, "gpt-4o-mini", 0.2, 1024, false, ReasoningEffort.DEFAULT);
+        assertEquals(2, openAiPayload.getAsJsonArray("messages").size());
     }
 }

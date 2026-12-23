@@ -480,6 +480,14 @@ public final class OpenAiProviderAdapter implements ProviderAdapter {
 
         JsonArray msgs = new JsonArray();
         for (ChatMessage msg : request.getMessages()) {
+            if (msg.getStatus() == ChatMessage.Status.ERROR || msg.getStatus() == ChatMessage.Status.STREAMING) {
+                continue;
+            }
+            if (msg.getRole() == ChatMessage.Role.ASSISTANT
+                    && msg.getContent().isEmpty()
+                    && msg.getToolCalls().isEmpty()) {
+                continue;
+            }
             JsonObject m = new JsonObject();
             m.addProperty("role", msg.getRole().toApiRole());
             m.addProperty("content", msg.getContent());

@@ -441,7 +441,7 @@ public class AiChatFragment extends Fragment {
 
         displayedMessages.clear();
         displayedMessages.addAll(currentConversation.getMessages());
-        dispatchCompletion(active, effectiveModel, new ArrayList<>(currentConversation.getMessages()));
+        dispatchCompletion(active, effectiveModel, filterSendableHistory(currentConversation.getMessages()));
     }
 
     private void retryLastTurn() {
@@ -466,7 +466,24 @@ public class AiChatFragment extends Fragment {
                 currentConversation.toBuilder().messages(trimmed).build());
         displayedMessages.clear();
         displayedMessages.addAll(trimmed);
-        dispatchCompletion(active, effectiveModel, trimmed);
+        dispatchCompletion(active, effectiveModel, filterSendableHistory(trimmed));
+    }
+
+    @NonNull
+    private static List<ChatMessage> filterSendableHistory(@NonNull List<ChatMessage> source) {
+        List<ChatMessage> clean = new ArrayList<>(source.size());
+        for (ChatMessage msg : source) {
+            if (msg.getStatus() == ChatMessage.Status.ERROR || msg.getStatus() == ChatMessage.Status.STREAMING) {
+                continue;
+            }
+            if (msg.getRole() == ChatMessage.Role.ASSISTANT
+                    && msg.getContent().isEmpty()
+                    && msg.getToolCalls().isEmpty()) {
+                continue;
+            }
+            clean.add(msg);
+        }
+        return clean;
     }
 
     private void dispatchCompletion(@NonNull AiProviderConfig provider,

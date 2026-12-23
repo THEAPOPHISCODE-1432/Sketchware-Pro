@@ -403,8 +403,9 @@
     <string name="ai_accounts_plan_default">Connected Account</string>
     <string name="ai_accounts_quota_none">Usage telemetry updates when Bridge or API reports limits</string>
     <string name="ai_accounts_bridge_card_title">AntiGem Bridge Server (Optional Direct CLI Login)</string>
-    <string name="ai_accounts_bridge_hint">Bridge Base URL (e.g. http://127.0.0.1:1234)</string>
-    <string name="ai_accounts_bridge_test">Check Bridge</string>
+    <string name="ai_accounts_bridge_hint">Bridge Base URL (e.g. http://127.0.0.1:1238)</string>
+    <string name="ai_accounts_bridge_test">Auto-Scan</string>
+    <string name="ai_accounts_bridge_setup">Token / URL</string>
     <string name="ai_accounts_bridge_save">Save Bridge URL</string>
     <string name="ai_accounts_add_account">Add Account</string>
     <string name="ai_direct_login_title">Sign in to %1$s</string>
@@ -412,6 +413,7 @@
     <string name="ai_direct_login_bridge_check">Check Signed-In Account</string>
     <string name="ai_direct_login_pkce_btn">Continue with Google / Browser OAuth</string>
     <string name="ai_direct_login_key_hint">API Key or Access Token</string>
+    <string name="ai_direct_login_get_key">Get Key</string>
     <string name="ai_direct_login_connect_btn">Verify &amp; Connect</string>
     <string name="ai_direct_login_advanced_btn">Advanced HTTP, Headers &amp; Timeout…</string>
     <string name="ai_agents_hero_title">AI Coding Agents</string>

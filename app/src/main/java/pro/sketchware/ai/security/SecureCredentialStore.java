@@ -20,6 +20,7 @@ public final class SecureCredentialStore {
     private static final String OAUTH_REFRESH_PREFIX = "provider_oauth_refresh:";
     private static final String OAUTH_EXPIRES_AT_PREFIX = "provider_oauth_expires_at:";
     private static final String OAUTH_TOKEN_TYPE_PREFIX = "provider_oauth_type:";
+    private static final String BRIDGE_HOST_SECRET_KEY = "antigem_bridge_host_token";
 
     private final SecretStore backingStore;
 
@@ -175,6 +176,19 @@ public final class SecureCredentialStore {
         removeApiKey(providerId);
         backingStore.removeSecretsByPrefix(headerPrefix(providerId));
         clearOAuthTokens(providerId);
+    }
+
+    public void saveBridgeToken(@Nullable String token) {
+        if (token == null || token.trim().isEmpty()) {
+            backingStore.removeSecret(BRIDGE_HOST_SECRET_KEY);
+        } else {
+            backingStore.putSecret(BRIDGE_HOST_SECRET_KEY, token.trim());
+        }
+    }
+
+    @Nullable
+    public String getBridgeToken() {
+        return backingStore.getSecret(BRIDGE_HOST_SECRET_KEY);
     }
 
     private static String headerPrefix(String providerId) {

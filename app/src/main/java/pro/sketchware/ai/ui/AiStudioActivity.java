@@ -70,8 +70,8 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         setTheme(initialSettings.isLightTheme()
                 ? R.style.Theme_SketchwarePro_AiStudio_Light
                 : R.style.Theme_SketchwarePro_AiStudio);
-        enableEdgeToEdgeNoContrast();
         super.onCreate(savedInstanceState);
+        enableEdgeToEdgeNoContrast();
         binding = ActivityAiStudioBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
@@ -105,6 +105,21 @@ public class AiStudioActivity extends BaseAppCompatActivity {
         if (savedInstanceState == null
                 || getSupportFragmentManager().findFragmentById(binding.aiContentContainer.getId()) == null) {
             selectSection(currentSection, false);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent == null) return;
+        String extraScId = intent.getStringExtra(EXTRA_SC_ID);
+        if (extraScId != null && !extraScId.trim().isEmpty()) {
+            setActiveProjectId(extraScId);
+        }
+        String extraSection = intent.getStringExtra(EXTRA_SECTION);
+        if (extraSection != null && binding != null) {
+            selectSection(AiStudioSection.fromKey(extraSection), true);
         }
     }
 

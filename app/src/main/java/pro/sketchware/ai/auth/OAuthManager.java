@@ -240,26 +240,43 @@ public final class OAuthManager {
     }
 
     /**
-     * Launches HTTPS authorization URI in Chrome Custom Tabs when available, falling back to
-     * Android's standard HTTPS browser chooser.
+     * Launches HTTPS authorization URI in Chrome Custom Tabs when available, falling back cleanly
+     * to Android's standard browser chooser if Custom Tabs is missing or restricted.
      */
     public static boolean launchCustomTabOrBrowser(@NonNull Context context, @NonNull String authorizationUrl) {
         try {
-            EndpointValidator.resolveEndpointUrl(authorizationUrl, "", false);
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(authorizationUrl));
-            intent.addCategory(Intent.CATEGORY_BROWSABLE);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            String lower = authorizationUrl.trim().toLowerCase(java.util.Locale.ROOT);
+            boolean allowLocal = lower.startsWith("http://127.0.0.1") || lower.startsWith("http://localhost");
+            EndpointValidator.resolveEndpointUrl(authorizationUrl, "", allowLocal);
+            Uri uri = Uri.parse(authorizationUrl.trim());
 
+            Intent customTabIntent = new Intent(Intent.ACTION_VIEW, uri);
+            customTabIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            if (!(context instanceof android.app.Activity)) {
+                customTabIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
             Bundle customTabsExtras = new Bundle();
             customTabsExtras.putBinder(EXTRA_CUSTOM_TABS_SESSION, null);
-            intent.putExtras(customTabsExtras);
-            intent.putExtra(EXTRA_CUSTOM_TABS_TOOLBAR_COLOR, 0xFF090E14);
+            customTabIntent.putExtras(customTabsExtras);
+            customTabIntent.putExtra(EXTRA_CUSTOM_TABS_TOOLBAR_COLOR, 0xFF090E14);
 
-            String customTabPkg = findCustomTabsPackage(context, Uri.parse(authorizationUrl));
+            String customTabPkg = findCustomTabsPackage(context, uri);
             if (customTabPkg != null) {
-                intent.setPackage(customTabPkg);
+                customTabIntent.setPackage(customTabPkg);
+                try {
+                    context.startActivity(customTabIntent);
+                    return true;
+                } catch (RuntimeException ignored) {
+                    // Fall through to plain browser Intent without pinned package
+                }
             }
-            context.startActivity(intent);
+
+            Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, uri);
+            fallbackIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            if (!(context instanceof android.app.Activity)) {
+                fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(fallbackIntent);
             return true;
         } catch (RuntimeException e) {
             return false;

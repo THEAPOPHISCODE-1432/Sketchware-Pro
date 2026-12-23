@@ -306,6 +306,10 @@ public final class AgentRuntimeManager {
 
     @Nullable
     private String findBridgeSecret() {
+        String hostToken = providerManager.getCredentialStore().getBridgeToken();
+        if (hostToken != null && !hostToken.trim().isEmpty()) {
+            return hostToken.trim();
+        }
         for (AiProviderConfig p : providerManager.getRepository().listProviders()) {
             if (p.getProviderType() == ProviderType.ANTIGEM_BRIDGE) {
                 return providerManager.getCredentialStore().getApiKey(p.getId());

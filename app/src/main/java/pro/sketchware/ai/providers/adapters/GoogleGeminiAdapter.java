@@ -485,6 +485,9 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
         JsonArray contents = new JsonArray();
 
         for (ChatMessage msg : request.getMessages()) {
+            if (msg.getStatus() == ChatMessage.Status.ERROR || msg.getStatus() == ChatMessage.Status.STREAMING) {
+                continue;
+            }
             if (msg.getRole() == ChatMessage.Role.SYSTEM) {
                 if (systemText.length() > 0) systemText.append("\n\n");
                 systemText.append(msg.getContent());
@@ -494,11 +497,15 @@ public final class GoogleGeminiAdapter implements ProviderAdapter {
             JsonArray parts = new JsonArray();
 
             if (msg.getRole() == ChatMessage.Role.USER) {
+                if (msg.getContent().trim().isEmpty()) continue;
                 turn.addProperty("role", "user");
                 JsonObject p = new JsonObject();
                 p.addProperty("text", msg.getContent());
                 parts.add(p);
             } else if (msg.getRole() == ChatMessage.Role.ASSISTANT) {
+                if (msg.getContent().isEmpty() && msg.getToolCalls().isEmpty()) {
+                    continue;
+                }
                 turn.addProperty("role", "model");
                 if (!msg.getContent().isEmpty()) {
                     JsonObject p = new JsonObject();

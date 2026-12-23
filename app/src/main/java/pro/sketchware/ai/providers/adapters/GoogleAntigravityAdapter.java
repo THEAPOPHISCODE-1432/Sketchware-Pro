@@ -53,9 +53,9 @@ public final class GoogleAntigravityAdapter implements ProviderAdapter {
     private final ProviderMetadata metadata = new ProviderMetadata(
             ProviderType.GOOGLE_ANTIGRAVITY,
             "Google Antigravity",
-            "Gemini Interactions API (antigravity-preview) via API Key or Google PKCE",
+            "Gemini API (gemini-2.5-flash) via API Key, Google PKCE, or Bridge Hub",
             ProviderType.GOOGLE_ANTIGRAVITY.getOfficialComplianceNote(),
-            "Gemini API Key or Google OAuth 2.0 PKCE",
+            "Gemini API Key, Google OAuth PKCE, or AntiGem Bridge",
             Arrays.asList(ProviderAuthMethod.API_KEY, ProviderAuthMethod.OAUTH2_PKCE),
             R.drawable.ic_ai_logo_antigravity
     );
@@ -83,14 +83,9 @@ public final class GoogleAntigravityAdapter implements ProviderAdapter {
         ProviderConnectionTester.ConnectionResult res =
                 geminiDelegate.testConnection(config, credential, customHeaders, httpClient);
         if (res.isSuccess()) {
-            List<String> combined = new java.util.ArrayList<>();
-            combined.add("antigravity-preview-09-2026");
-            for (String m : res.getDiscoveredModels()) {
-                if (!combined.contains(m)) combined.add(m);
-            }
             return new ProviderConnectionTester.ConnectionResult(
-                    true, res.getHttpCode(), res.getLatencyMs(), combined,
-                    "Connected to Google Antigravity Interactions host (" + combined.size() + " model/agent ids)");
+                    true, res.getHttpCode(), res.getLatencyMs(), res.getDiscoveredModels(),
+                    "Connected to Google Antigravity API (" + res.getDiscoveredModels().size() + " model(s) ready)");
         }
         return res;
     }

@@ -1,10 +1,14 @@
 package pro.sketchware.ai.ui;
 
+import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -134,8 +138,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
 
     @Override
     public void onOAuthCallbackReceived(@NonNull String callbackUri) {
-        if (!isAdded()) return;
-        requireActivity().runOnUiThread(this::consumePendingOAuthCallback);
+        safeRunUi(this::consumePendingOAuthCallback);
     }
 
     private void setupQuickLoginStrip() {
@@ -168,29 +171,113 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
             }
         });
         binding.btnCheckBridge.setOnClickListener(v -> checkBridgeStatusAsync(true));
+        binding.btnBridgeSettings.setOnClickListener(v -> showBridgeSettingsDialog());
     }
 
     private void checkBridgeStatusAsync(boolean showToast) {
         if (binding == null) return;
         String bridgeUrl = providerManager.getRepository().getSettings().getBridgeBaseUrl();
-        binding.bridgeStatusText.setText("Endpoint: " + bridgeUrl + " • checking…");
+        binding.bridgeStatusText.setText("Auto-scanning AntiGem Bridge (" + bridgeUrl + ")…");
         executor.execute(() -> {
-            BridgeHubClient.BridgeStatus bs = bridgeClient.probeBridge(
-                    bridgeUrl, null,
-                    bridgeUrl.toLowerCase(Locale.ROOT).startsWith("http://127.0.0.1")
-                            || bridgeUrl.toLowerCase(Locale.ROOT).startsWith("http://localhost"));
-            if (!isAdded() || binding == null) return;
-            requireActivity().runOnUiThread(() -> {
-                if (!isAdded() || binding == null) return;
-                if (bs.reachable) {
+            String token = findBridgeToken();
+            BridgeHubClient.AutoScanResult scan = bridgeClient.probeBridgeAutoScan(bridgeUrl, token);
+            BridgeHubClient.BridgeStatus bs = scan.status;
+            if (bs.reachable && !scan.baseUrl.equalsIgnoreCase(bridgeUrl)) {
+                providerManager.getRepository().saveSettings(
+                        providerManager.getRepository().getSettings().toBuilder()
+                                .bridgeBaseUrl(scan.baseUrl)
+                                .build());
+            }
+            safeRunUi(() -> {
+                if (bs.reachable && bs.authRequired) {
+                    binding.bridgeStatusText.setText("Reachable (HTTP 401) at " + scan.baseUrl
+                            + " — tap Token / URL to paste AntiGem token");
+                    if (showToast) {
+                        SketchwareUtil.toastError("Bridge found at " + scan.baseUrl + " — token required");
+                    }
+                } else if (bs.reachable) {
                     String ver = bs.version.isEmpty() ? "" : (" v" + bs.version);
-                    binding.bridgeStatusText.setText("Online" + ver + " at " + bridgeUrl);
+                    binding.bridgeStatusText.setText("Online" + ver + " at " + scan.baseUrl
+                            + (bs.hubActive ? " • AGY Hub Ready" : ""));
                     if (showToast) SketchwareUtil.toast("AntiGem Bridge Online" + ver);
                 } else {
-                    binding.bridgeStatusText.setText("Offline at " + bridgeUrl + " (API keys & PKCE work directly)");
-                    if (showToast) SketchwareUtil.toastError("Bridge offline at " + bridgeUrl);
+                    binding.bridgeStatusText.setText("Bridge Offline (In-App API Keys & OAuth work directly)");
+                    if (showToast) SketchwareUtil.toastError("No local Bridge detected (ports 1238/1236/1240/1234)");
                 }
             });
+        });
+    }
+
+    private void showBridgeSettingsDialog() {
+        if (!isAdded()) return;
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        EditText urlInput = new EditText(requireContext());
+        urlInput.setHint("Bridge URL (e.g. http://127.0.0.1:1238)");
+        urlInput.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        urlInput.setText(providerManager.getRepository().getSettings().getBridgeBaseUrl());
+
+        EditText tokenInput = new EditText(requireContext());
+        String existingMasked = findBridgeToken() != null ? "Saved (paste new 12-char token to replace)" : "12-char AntiGem CSRF token (optional)";
+        tokenInput.setHint(existingMasked);
+        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+
+        container.addView(urlInput);
+        container.addView(tokenInput);
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("AntiGem Bridge Settings")
+                .setMessage("Enter the URL (1238/1236/1240) and 12-char CSRF token from AntiGem Settings -> Server -> Connections if running AntiGem locally:")
+                .setView(container)
+                .setNeutralButton("Auto-Scan", (d, w) -> checkBridgeStatusAsync(true))
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .setPositiveButton(R.string.ai_providers_save, (d, w) -> {
+                    String nextUrl = urlInput.getText() != null ? urlInput.getText().toString().trim() : "";
+                    String nextToken = tokenInput.getText() != null ? tokenInput.getText().toString().trim() : "";
+                    try {
+                        if (!nextUrl.isEmpty()) {
+                            String lower = nextUrl.toLowerCase(Locale.ROOT);
+                            boolean allowLocal = lower.startsWith("http://127.0.0.1") || lower.startsWith("http://localhost");
+                            String valid = pro.sketchware.ai.security.EndpointValidator.validateBaseUrl(nextUrl, allowLocal);
+                            providerManager.getRepository().saveSettings(
+                                    providerManager.getRepository().getSettings().toBuilder()
+                                            .bridgeBaseUrl(valid)
+                                            .build());
+                        }
+                        if (!nextToken.isEmpty()) {
+                            providerManager.getCredentialStore().saveBridgeToken(nextToken);
+                        }
+                        checkBridgeStatusAsync(true);
+                    } catch (IllegalArgumentException e) {
+                        SketchwareUtil.toastError(e.getMessage());
+                    }
+                })
+                .show();
+    }
+
+    @Nullable
+    private String findBridgeToken() {
+        String hostToken = providerManager.getCredentialStore().getBridgeToken();
+        if (hostToken != null && !hostToken.trim().isEmpty()) {
+            return hostToken.trim();
+        }
+        for (AiProviderConfig p : providerManager.getRepository().listProviders()) {
+            if (p.getProviderType() == ProviderType.ANTIGEM_BRIDGE) {
+                return providerManager.getCredentialStore().getApiKey(p.getId());
+            }
+        }
+        return null;
+    }
+
+    private void safeRunUi(@NonNull Runnable action) {
+        Activity act = getActivity();
+        if (act == null || act.isFinishing() || act.isDestroyed()) return;
+        act.runOnUiThread(() -> {
+            if (!isAdded() || binding == null) return;
+            action.run();
         });
     }
 
@@ -212,9 +299,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
             AuthenticationManager.AuthFlowOutcome outcome =
                     providerManager.getAuthenticationManager().completePkceCallback(
                             tx.draftConfig, callbackUri, tx.state, tx.codeVerifier, null);
-            if (!isAdded()) return;
-            requireActivity().runOnUiThread(() -> {
-                if (!isAdded()) return;
+            safeRunUi(() -> {
                 if (outcome.isSuccess()) {
                     SketchwareUtil.toast(outcome.getMessage());
                     refreshList();
@@ -332,11 +417,13 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
     }
 
     private void openDirectLogin(@NonNull ProviderType type, @Nullable String presetHint) {
+        if (!isAdded() || getChildFragmentManager().isStateSaved()) return;
         DirectLoginBottomSheet.newInstance(type, presetHint)
                 .show(getChildFragmentManager(), "direct_login");
     }
 
     private void openEditor(@Nullable String providerId, @Nullable ProviderType presetType) {
+        if (!isAdded() || getChildFragmentManager().isStateSaved()) return;
         ProviderEditorBottomSheet.newInstance(providerId, presetType)
                 .show(getChildFragmentManager(), "provider_editor");
     }
@@ -367,9 +454,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
         executor.execute(() -> {
             ProviderConnectionTester.ConnectionResult result =
                     providerManager.testProviderConnection(provider);
-            if (!isAdded()) return;
-            requireActivity().runOnUiThread(() -> {
-                if (binding == null || !isAdded()) return;
+            safeRunUi(() -> {
                 testResults.put(provider.getId(), result);
                 refreshList();
                 showDiagnosticsDialog(provider, result);
@@ -424,16 +509,13 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
         SketchwareUtil.toast("Refreshing OAuth 2.0 session...");
         executor.execute(() -> {
             AuthenticationManager.AuthFlowOutcome res = providerManager.refreshAuthentication(provider);
-            if (!isAdded()) return;
-            requireActivity().runOnUiThread(() -> {
-                if (!isAdded()) return;
+            safeRunUi(() -> {
                 if (res.isSuccess()) {
                     SketchwareUtil.toast(getString(R.string.ai_accounts_refreshed));
-                    refreshList();
                 } else {
                     SketchwareUtil.toastError(res.getMessage());
-                    refreshList();
                 }
+                refreshList();
             });
         });
     }
@@ -471,9 +553,7 @@ public class AiProvidersFragment extends Fragment implements OAuthCallbackDispat
                     SketchwareUtil.toast("Fetching live server models...");
                     executor.execute(() -> {
                         List<ProviderModelInfo> fetched = providerManager.fetchAndCacheModels(cfg);
-                        if (!isAdded()) return;
-                        requireActivity().runOnUiThread(() -> {
-                            if (!isAdded()) return;
+                        safeRunUi(() -> {
                             if (fetched.isEmpty()) {
                                 SketchwareUtil.toastError(getString(R.string.ai_providers_no_models_found));
                             } else {
